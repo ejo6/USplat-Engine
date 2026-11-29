@@ -23,7 +23,7 @@ ARGS+=("$@")
 for ((i = 0; i < ${#ARGS[@]} - 1; i++)); do [ "${ARGS[i]}" = --id ] && ID=${ARGS[i+1]}; done
 [ -n "${ID:-}" ] || { echo "give a clip file or --id"; exit 1; }
 
-rsync -rlt --delete --exclude __pycache__ -e "$RSH" "$ROOT/pipeline" "$ROOT/config" "$HOST:$W/repo/"
+rsync -rl --delete --exclude __pycache__ -e "$RSH" "$ROOT/pipeline" "$ROOT/config" "$HOST:$W/repo/"
 COMMIT=$(git -C "$ROOT" rev-parse --short HEAD)$(git -C "$ROOT" diff --quiet HEAD -- pipeline config || echo -dirty)
 OUT=$W/work/$ID
 PID=$($SSH "mkdir -p $OUT && cd $W/repo && PIPELINE_COMMIT=$COMMIT ${GPU:+CUDA_VISIBLE_DEVICES=$GPU} nohup \
