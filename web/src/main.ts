@@ -18,7 +18,6 @@ import './style.css';
 
 // SH-01: viewer scaffold + world loader (PRD §7.4, §8, §10.8, FR-05)
 
-const PIPELINE_VERSION = 1;
 const DEFAULT_EYE_HEIGHT = 1.6; // PRD §10.2, used if a shot has no walk.json yet
 const app = document.getElementById('app')!;
 
@@ -75,18 +74,31 @@ async function loadWalkBounds(base: string, walkPath: string, walk: WalkFile, co
   return { sdf, colliders };
 }
 
+async function fetchManifest(base: string): Promise<Manifest | null> {
+  try {
+    const res = await fetch(`${base}manifest.json`);
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null; // missing (the dev server answers unknown paths with index.html, which isn't JSON) or unreachable
+  }
+}
+
+/** The newest packaged version of a world: probes v1, v2, ... until one is missing. `?v=N` pins a version instead. */
 async function resolveManifest(youtubeId: string): Promise<{ manifest: Manifest; base: string } | null> {
   const cdnBase = import.meta.env.VITE_CDN_BASE_URL as string | undefined;
-  const path = `worlds/${youtubeId}/v${PIPELINE_VERSION}/`;
-  const candidates = [cdnBase && `${cdnBase}/${path}`, `/${path}`].filter(Boolean) as string[];
+  const roots = [cdnBase && `${cdnBase}/worlds/${youtubeId}`, `/worlds/${youtubeId}`].filter(Boolean) as string[];
+  const pinned = Number(new URLSearchParams(location.search).get('v')) || 0;
 
-  for (const base of candidates) {
-    try {
-      const res = await fetch(`${base}manifest.json`);
-      if (res.ok) return { manifest: await res.json(), base };
-    } catch {
-      // try the next candidate
+  for (const root of roots) {
+    let found: { manifest: Manifest; base: string } | null = null;
+    for (let v = pinned || 1; ; v++) {
+      const base = `${root}/v${v}/`;
+      const manifest = await fetchManifest(base);
+      if (!manifest) break;
+      found = { manifest, base };
+      if (pinned) break;
     }
+    if (found) return found;
   }
   return null;
 }
