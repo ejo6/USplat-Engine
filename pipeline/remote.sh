@@ -10,7 +10,9 @@ set -euo pipefail
 TARGET=$1; shift
 HOST=${TARGET%:*}; PORT=22; [[ $TARGET == *:* ]] && PORT=${TARGET##*:}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-W=/workspace; SSH="ssh -p $PORT ${SSH_OPTS:-} $HOST"; RSH="ssh -p $PORT ${SSH_OPTS:-}"
+# Keepalives drop a dead connection within ~2 min instead of leaving tail -f hanging silently.
+KA="-o ServerAliveInterval=30 -o ServerAliveCountMax=4"
+W=/workspace; SSH="ssh -p $PORT $KA ${SSH_OPTS:-} $HOST"; RSH="ssh -p $PORT $KA ${SSH_OPTS:-}"
 
 ARGS=()
 if [ -f "$1" ]; then
@@ -30,7 +32,8 @@ PID=$($SSH "mkdir -p $OUT && cd $W/repo || exit 1; PIPELINE_COMMIT=$COMMIT ${GPU
   $W/envs/recon/bin/python pipeline/run.py --work-root $W/work $(printf '%q ' "${ARGS[@]}") \
   > $OUT/run.out 2> $OUT/run.err < /dev/null & echo \$!")
 echo "running on $HOST as pid $PID (log: $OUT/run.out, $OUT/run.err)"
-$SSH "tail --pid=$PID -n +1 -f $OUT/run.out" || echo "lost the connection; the run continues on the box"
+$SSH "tail --pid=$PID -n +1 -f $OUT/run.out" || echo "lost the connection; waiting for the run to finish on the box"
+until $SSH "! kill -0 $PID 2>/dev/null"; do sleep 30; done  # never copy back a half-finished world
 
 if $SSH "tail -1 $OUT/run.out" | grep -q '"error"'; then
   $SSH "tail -30 $OUT/run.err"
