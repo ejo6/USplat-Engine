@@ -21,6 +21,11 @@ Everything you see in the world was rebuilt from what the camera actually filmed
 
 The name comes from **Gaussian splatting**, the 3D technique the worlds are built with: a scene is stored as millions of tiny coloured, semi-transparent blobs ("splats") that a browser can draw in real time.
 
+### What Inspired This
+- [Material-informed Gaussian Splatting for 3D World Reconstruction in a Digital Twin](https://arxiv.org/abs/2511.20348) (Make a 3D world)
+- [4D Gaussian Splatting for Real-Time Dynamic Scene Rendering](https://arxiv.org/abs/2310.08528) (Move people, make it "4D" (time value in vector)) 
+
+
 ## Contents
 
 - [Try it](#try-it)
