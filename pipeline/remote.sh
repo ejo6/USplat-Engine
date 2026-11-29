@@ -26,7 +26,7 @@ for ((i = 0; i < ${#ARGS[@]} - 1; i++)); do [ "${ARGS[i]}" = --id ] && ID=${ARGS
 rsync -rl --delete --exclude __pycache__ -e "$RSH" "$ROOT/pipeline" "$ROOT/config" "$HOST:$W/repo/"
 COMMIT=$(git -C "$ROOT" rev-parse --short HEAD)$(git -C "$ROOT" diff --quiet HEAD -- pipeline config || echo -dirty)
 OUT=$W/work/$ID
-PID=$($SSH "mkdir -p $OUT && cd $W/repo && PIPELINE_COMMIT=$COMMIT ${GPU:+CUDA_VISIBLE_DEVICES=$GPU} nohup \
+PID=$($SSH "mkdir -p $OUT && cd $W/repo || exit 1; PIPELINE_COMMIT=$COMMIT ${GPU:+CUDA_VISIBLE_DEVICES=$GPU} nohup \
   $W/envs/recon/bin/python pipeline/run.py --work-root $W/work $(printf '%q ' "${ARGS[@]}") \
   > $OUT/run.out 2> $OUT/run.err < /dev/null & echo \$!")
 echo "running on $HOST as pid $PID (log: $OUT/run.out, $OUT/run.err)"
