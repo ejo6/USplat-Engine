@@ -20,8 +20,9 @@ cd $W/src/LHM && [ -d pretrained_models/human_model_files ] || \
     | tar -C $W/weights/LHM --no-same-owner --no-same-permissions --no-overwrite-dir -m -xf - && echo "W_OK LHM prior" || echo "W_FAIL LHM prior"; }  # streamed; the volume rejects chmod/utimes
 
 V=$W/src/Video-Depth-Anything/checkpoints && mkdir -p $V && \
-  ln -sf $(ls $HF_HOME/hub/models--depth-anything--Metric-Video-Depth-Anything-Small/snapshots/*/metric_video_depth_anything_vits.pth) $V/ \
-  && echo "W_OK VDA metric small linked" || echo "W_FAIL VDA metric small link"
+  ln -sf $(readlink -f $HF_HOME/hub/models--depth-anything--Metric-Video-Depth-Anything-Small/snapshots/*/metric_video_depth_anything_vits.pth) \
+    $V/metric_video_depth_anything_vits.pth \
+  && echo "W_OK VDA metric small linked" || echo "W_FAIL VDA metric small link"  # to the blob: GeeseFS reads a link to HF's snapshot link as 0 bytes
 
 C=$W/src/GVHMR/inputs/checkpoints && mkdir -p $C/body_models
 [ -f $C/gvhmr/gvhmr_siga24_release.ckpt ] || \

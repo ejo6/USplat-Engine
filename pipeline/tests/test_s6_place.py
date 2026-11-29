@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from s6_place import M4, pin_offsets, solve_scale, world_transforms  # noqa: E402
+from s6_place import M4, pin_offsets, solve_scale, steady, world_transforms  # noqa: E402
 
 
 def cam(height=1.6, yaw_deg=0.0):
@@ -48,3 +48,15 @@ def test_pin_offsets_only_near_floor():
     assert np.allclose(dy[:2], -0.05)  # contact frames pulled onto the floor
     assert np.allclose(dy[-2:], 0.0)  # mid-air frames untouched
     assert len(dy) == len(h)
+
+
+def test_steady_drops_glitches_and_short_runs():
+    pelvis = np.zeros((100, 3))
+    pelvis[:, 0] = np.arange(100) * 0.04  # walking 1.2 m/s, starting at shot frame 10
+    pelvis[30:32] += [0, 0, 5]  # a two-frame hop onto a neighbour
+    pelvis[60:63] += [3, 0, 0]  # a glitch...
+    pelvis[66:72] += [3, 0, 0]  # ...and another, leaving a 3-frame island at 63-65
+    visible = [[10, 109]]
+    # 82-85 are good but go too: 9 glitch frames in the window pull the median ahead of a walker
+    assert steady(pelvis, 10, visible) == [[10, 39], [42, 69], [86, 109]]
+    assert steady(pelvis[:20], 10, [[10, 29]]) == [[10, 29]]  # nothing to drop

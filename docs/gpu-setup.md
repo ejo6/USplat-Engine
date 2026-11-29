@@ -115,6 +115,7 @@ All via `download_weights.sh`. Hugging Face models land in `HF_HOME=/workspace/h
 ## Gotchas
 
 - **`lhm`'s CUDA extensions** (`diff-gaussian-rasterization`, `simple-knn`) compile with the image's `/usr/local/cuda` nvcc 12.9, not the conda 12.1 toolkit, because `build()` doesn't put the env's `bin` on PATH. They import fine under torch 2.3.0+cu121, but a full S7 run on the new box hasn't been tested.
+- **Links into the HF cache:** link to the resolved blob (`readlink -f`). GeeseFS reads a link to a snapshot entry, itself a link, as an empty file (S8 failed with `EOFError` loading VDA).
 - **The global volume is GeeseFS:** no exec bit and no `chmod`/`chown`/utimes. `shutil.copy` (it chmods), installers and git clones fail on it, so they run on the container disk. HF downloads work but print harmless "Could not set the permissions" warnings.
 - **`chumpy`** (used by GVHMR and LHM) only builds with `pip install --no-build-isolation chumpy==0.70`, because its setup.py imports pip.
 - **GVHMR checkpoints:** Google Drive blocks scripted downloads, so they come from the HF mirror `camenduru/GVHMR` (same files and sizes as the official Drive folder).

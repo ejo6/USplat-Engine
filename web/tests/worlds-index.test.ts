@@ -21,3 +21,12 @@ test('world index: folders with a manifest, no test fixture, no alternate build 
 
   assert.deepEqual(worldsIndex(dir).map((w) => w.id), ['2PBXchYQdao', 'IMG_6713', 'IMG_6719000']);
 });
+
+test('world index: the newest packaged version wins', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'worlds-'));
+  for (const v of ['v1', 'v2', 'v10']) {
+    fs.mkdirSync(path.join(dir, 'W', v), { recursive: true });
+    if (v !== 'v10') fs.writeFileSync(path.join(dir, 'W', v, 'manifest.json'), '{}'); // v10 has no manifest: skipped
+  }
+  assert.deepEqual(worldsIndex(dir).map((w) => [w.id, w.version]), [['W', 2]]);
+});

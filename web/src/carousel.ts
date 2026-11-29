@@ -15,9 +15,9 @@ let worlds: Promise<World[]> | undefined;
 export function loadWorlds(): Promise<World[]> {
   worlds ??= fetch('/worlds-index.json')
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error('World index unavailable'))))
-    .then((disk: World[]) => (Array.isArray(disk) ? disk : [])
+    .then((disk: (World & { version: number })[]) => (Array.isArray(disk) ? disk : [])
       .filter((w) => /^[\w-]+$/.test(w?.id))
-      .map((w) => ({ id: w.id, video: `/worlds/${w.id}/v1/${w.video}` })));
+      .map((w) => ({ id: w.id, video: `/worlds/${w.id}/v${w.version}/${w.video}` })));
   return worlds;
 }
 
