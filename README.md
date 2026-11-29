@@ -209,6 +209,7 @@ Options, stages, skip logic and the stage contract are in [docs/pipeline-runner.
 | [docs/world-format.md](docs/world-format.md) | The world package format |
 | [docs/demo-worlds.md](docs/demo-worlds.md) | Which worlds exist and how they're shared |
 | [docs/pipeline-runner.md](docs/pipeline-runner.md) | Running the pipeline: options, stages, skip logic and the stage contract |
+| [docs/splat-quality.md](docs/splat-quality.md) | Measuring splat quality (held-out views) and the options for improving it |
 | [docs/recon-pipeline.md](docs/recon-pipeline.md) | Cameras, depth, splat training and bounds |
 | [docs/people-pipeline.md](docs/people-pipeline.md) | Masks, bodies, avatars and the people layer |
 | [docs/gpu-setup.md](docs/gpu-setup.md), [docs/gpu-ledger.md](docs/gpu-ledger.md) | GPU box setup and spend |

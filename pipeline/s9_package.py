@@ -4,7 +4,7 @@ Assembles the world package from the stage outputs. Optional pieces (S5 bounds, 
 S6 people) are included when their stage has run, so a world can be packaged before people exist.
 
   in : work/<id>/S0/{video.mp4, thumbs.jpg, thumbs.json, ingest.json},
-       S3/cameras.json, S4/{world.ply, train.json}, S5/* (optional), S6/people/p*/ + S7/people/p*/ (optional),
+       S4/cameras.json (else S3/cameras.json), S4/{world.ply, train.json}, S5/* (optional), S6/people/p*/ + S7/people/p*/ (optional),
        S8/holo.* (optional)
   out: <worlds-root>/<id>/v<version>/ (PRD §8.2 layout) with manifest.json
 """
@@ -63,7 +63,8 @@ def main():
 
     for f in ("video.mp4", "thumbs.jpg", "thumbs.json"):
         shutil.copy(w / "S0" / f, out / f)
-    shutil.copy(w / "S3/cameras.json", s0 / "cameras.json")
+    # S4 --pose-opt refines the poses the splat was trained with; the viewer must use the same ones.
+    shutil.copy(w / "S4/cameras.json" if (w / "S4/cameras.json").exists() else w / "S3/cameras.json", s0 / "cameras.json")
 
     ingest = json.loads((w / "S0/ingest.json").read_text())
     duration = ingest["frameCount"] / ingest["fps"]

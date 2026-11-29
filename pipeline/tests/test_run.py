@@ -78,6 +78,14 @@ def test_preset_and_set_reach_only_their_stage_and_rerun_downstream(pipe, capsys
     assert report["preset"] == "fast" and report["stages"]["S2"]["args"] == ["--steps", "9", "--mode", "x"]
 
 
+def test_boolean_flags_and_run_history(pipe, capsys):
+    code, events, runs = pipe(capsys, "--set", "S2.sharp=true", "--set", "S2.mode=false")
+    assert code == 0 and runs[1].split()[2:] == ["--sharp"]  # true -> bare flag, false -> left out
+    pipe(capsys, "--set", "S2.steps=5")
+    history = (Path(run.PIPELINE) / "work/vid/runs.jsonl").read_text().splitlines()
+    assert [json.loads(l)["set"] for l in history] == [["S2.sharp=true", "S2.mode=false"], ["S2.steps=5"]]
+
+
 def test_no_people_and_missing_video(pipe, capsys):
     code, events, runs = pipe(capsys, "--no-people")
     assert code == 0 and [r[0] for r in runs] == ["A", "B"]

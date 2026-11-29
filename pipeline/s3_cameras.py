@@ -44,6 +44,21 @@ def keyframe_indices(n, step):
     return kf
 
 
+def sharpness(path):
+    """Variance of the Laplacian of the frame at 320 px wide: higher = sharper (less motion blur)."""
+    from PIL import Image
+    from scipy.ndimage import laplace
+    im = Image.open(path).convert("L")
+    im = im.resize((320, max(1, round(320 * im.height / im.width))))
+    return float(laplace(np.asarray(im, np.float32)).var())
+
+
+def sharp_keyframes(scores, step):
+    """The sharpest frame of every `step`-frame window, plus the first and last frame so every frame is bracketed."""
+    n = len(scores)
+    return sorted({0, n - 1} | {a + int(np.argmax(scores[a:a + step])) for a in range(0, n, step)})
+
+
 def interpolate_c2w(kf, c2w_kf, n):
     """(K,4,4) camera-to-world at keyframes -> (n,4,4) for every frame: slerp rotation, lerp position.
     Frames outside [kf[0], kf[-1]] repeat the edge pose."""
@@ -101,6 +116,7 @@ def main():
     ap.add_argument("--process-res", type=int, default=504, help="DA3 long edge in px (multiple of 14)")
     ap.add_argument("--chunk", type=int, default=360, help="max keyframes per DA3 solve (E-09); longer shots are chunked")
     ap.add_argument("--zoom-tol", type=float, default=0.08, help="max relative focal spread before rejecting")
+    ap.add_argument("--sharp", action="store_true", help="keyframe = sharpest frame of each window, not a fixed one")
     ap.add_argument("--force", action="store_true")
     args = ap.parse_args()
 
@@ -114,7 +130,8 @@ def main():
     from PIL import Image
     width, height = Image.open(frame_paths[0]).size
     n = len(frame_paths)
-    kf = keyframe_indices(n, max(1, round(args.fps / args.kf_fps)))
+    step = max(1, round(args.fps / args.kf_fps))
+    kf = sharp_keyframes([sharpness(p) for p in frame_paths], step) if args.sharp else keyframe_indices(n, step)
     print(f"{n} frames, {len(kf)} keyframes at {args.process_res}px", file=sys.stderr)
     progress(0)
 

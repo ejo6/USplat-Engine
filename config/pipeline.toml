@@ -7,3 +7,7 @@ S4 = { steps = 7000 }
 
 [quality]  # starting point for the quality work; not yet measured against the defaults
 S4 = { steps = 50000 }
+
+[refine]  # every docs/splat-quality.md option on; measure it (and each option alone) with --set S4.holdout=8
+S3 = { sharp = true }
+S4 = { pose-opt = true, appearance = true, init-conf = 0.2, init-voxel = 0.02, depth-decay = true }

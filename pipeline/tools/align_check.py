@@ -2,7 +2,8 @@
 
     python pipeline/tools/align_check.py --work work/<id> [--n 10]
 
-1. Renders the S4 splat at n evenly spaced frames from S3/cameras.json and compares with the source frames.
+1. Renders the S4 splat at n evenly spaced frames from S4/cameras.json (else S3's) and compares with the source frames.
+   Most of these frames were trained on; S4/train.json "test" has the held-out scores (S4 --holdout).
    PSNR/SSIM are on non-mover pixels (S2 union mask), since movers aren't in the splat.
    -> qa/align.json {frames:[{f, psnr, ssim}], psnr, ssim}, qa/align_sheet.jpg (source | render | 50/50 blend)
 2. Renders 8 QA views for human review: path at 25/50/75%, and at 50%
@@ -52,7 +53,8 @@ def main():
     from plyfile import PlyData
     from gsplat import rasterization
 
-    cams = json.loads((args.work / "S3" / "cameras.json").read_text())
+    cams = args.work / "S4" / "cameras.json"  # S4 --pose-opt refined poses, when it wrote them
+    cams = json.loads((cams if cams.exists() else args.work / "S3" / "cameras.json").read_text())
     W, H, I = cams["width"], cams["height"], cams["intrinsics"]
     frames = sorted((args.work / "S0" / "frames").glob("*.jpg"))
     c2w_all = np.array([f["c2w"] for f in cams["frames"]]).reshape(-1, 4, 4)
