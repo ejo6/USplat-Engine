@@ -9,7 +9,7 @@ walker where the reconstruction is real:
   - colliders: one box per obstacle column (occupied voxels between knee and head height) inside the walk grid.
   - fog colour: mean colour of the upper third of the keyframes.
 
-  in : work/<id>/S3/cameras.json, S3/depth/<stem>.npy (E-03), S0/frames/*.jpg, S4/world.ply,
+  in : work/<id>/S4/cameras.json (S4 --pose-opt) else S3/cameras.json, S3/depth/<stem>.npy (E-03), S0/frames/*.jpg, S4/world.ply,
        S2/masks/union/<stem>.png (optional: movers are not carved)
   out: work/<id>/S5/walk.json, walk_sdf.bin, coverage.bin, colliders.glb, walk_debug.png
 """
@@ -53,7 +53,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     progress(0)
 
-    cams = json.loads((w / "S3/cameras.json").read_text())
+    cams = json.loads((w / "S4/cameras.json" if (w / "S4/cameras.json").exists() else w / "S3/cameras.json").read_text())
     stems = [p.stem for p in sorted((w / "S0/frames").glob("*.jpg"))]
     kf = cams["keyframes"]
     c2w = np.array([f["c2w"] for f in cams["frames"]]).reshape(-1, 4, 4)

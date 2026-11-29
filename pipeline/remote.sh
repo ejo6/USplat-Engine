@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Laptop -> GPU box -> laptop in one command. Copies pipeline/ and config/ and the clip to the box, runs
 # pipeline/run.py there (detached, so a dropped ssh doesn't kill it), streams its progress, then copies the
-# packaged world into worlds/<id>/ and run.json + qa/ into work/<id>/.
+# packaged world into worlds/<id>/, and run.json, runs.jsonl, S4's train.json and qa/ into work/<id>/.
 #   pipeline/remote.sh <user@host:port> clip.mp4 [run.py args...]     e.g. --preset fast --set S4.steps=50000
 #   pipeline/remote.sh <user@host:port> --id <id> [run.py args...]    re-run stages of a clip already on the box
 # Env: GPU=<index> picks the GPU (CUDA_VISIBLE_DEVICES), SSH_OPTS="-i $HOME/.ssh/id_ed25519" extra ssh options.
@@ -38,5 +38,6 @@ if $SSH "tail -1 $OUT/run.out" | grep -q '"error"'; then
 fi
 mkdir -p "$ROOT/worlds" "$ROOT/work/$ID"
 rsync -rlt -e "$RSH" --exclude world.spz "$HOST:$W/repo/worlds/$ID" "$ROOT/worlds/" || echo "no packaged world (S9a not run)"
-rsync -rlt -e "$RSH" "$HOST:$OUT/run.json" "$HOST:$OUT/qa" "$ROOT/work/$ID/" 2>/dev/null || true
+rsync -rlt -e "$RSH" "$HOST:$OUT/run.json" "$HOST:$OUT/runs.jsonl" "$HOST:$OUT/S4/train.json" "$HOST:$OUT/qa" \
+  "$ROOT/work/$ID/" 2>/dev/null || true
 echo "done: worlds/$ID  (npm --prefix web run dev, then open http://localhost:5173/w/$ID)"

@@ -8,7 +8,8 @@ work/<id>/.done/<stage>.json exists and its input hash still matches (the hash c
 stage's args and the done records of the stages it depends on, so changing a stage's settings
 re-runs it and everything downstream). Progress is JSON lines on stdout; anything else a
 stage prints goes to stderr. On failure the last line is {"stage","error","detail"} and the
-exit code is 1. On success work/<id>/run.json records the settings, commit, times and QA scores.
+exit code is 1. On success work/<id>/run.json records the settings, commit, times and scores, and the same
+record is appended to work/<id>/runs.jsonl (the history that pipeline/tools/runs.py tabulates).
 """
 import argparse
 import hashlib
@@ -190,7 +191,10 @@ def main():
                 continue
             stage_args = ["--video", str(args.video.resolve())] + (["--window", args.window] if args.window else [])
         for flag, value in options.get(name, {}).items():
-            stage_args += [f"--{flag}", str(value)]
+            if str(value).lower() == "true":  # on/off flag (store_true in the stage script)
+                stage_args.append(f"--{flag}")
+            elif str(value).lower() != "false":
+                stage_args += [f"--{flag}", str(value)]
         h = input_hash(stage_args, deps, done_dir)
         report["stages"][name] = {"args": stage_args}
         if prev and prev["inputs"] == h and not args.force:
@@ -218,7 +222,12 @@ def main():
     if (qa := work / "qa" / "align.json").exists():
         a = json.loads(qa.read_text())
         report["qa"] = {"psnr": a["psnr"], "ssim": a["ssim"]}
+    if (tj := work / "S4" / "train.json").exists() and (test := json.loads(tj.read_text()).get("test")):
+        report["test"] = {k: test[k] for k in ("views", "psnr", "psnr_cc", "ssim", "lpips")}
+    report["finished"] = time.strftime("%Y-%m-%d %H:%M")
     (work / "run.json").write_text(json.dumps(report, indent=1))
+    with open(work / "runs.jsonl", "a") as f:
+        f.write(json.dumps(report) + "\n")
 
 
 if __name__ == "__main__":

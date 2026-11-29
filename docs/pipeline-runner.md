@@ -15,7 +15,7 @@ One command turns a local video into a world package. Box setup: [gpu-setup.md](
 pipeline/remote.sh root@<ip>:<port> ~/Movies/IMG_6714.MOV --preset fast
 ```
 
-`remote.sh` copies `pipeline/`, `config/` and the clip to the box, then starts `run.py` there under `nohup` (a dropped ssh doesn't kill it) and streams its progress. When the run finishes, it copies `worlds/<id>/` back to your laptop, plus `run.json` and `qa/` into `work/<id>/`.
+`remote.sh` copies `pipeline/`, `config/` and the clip to the box, then starts `run.py` there under `nohup` (a dropped ssh doesn't kill it) and streams its progress. When the run finishes, it copies `worlds/<id>/` back to your laptop, plus `run.json`, `runs.jsonl`, S4's `train.json` and `qa/` into `work/<id>/`.
 
 - Everything after the clip is passed to `run.py`.
 - To re-run stages of a clip that's already on the box, pass `--id` instead of a file: `pipeline/remote.sh root@<ip>:<port> --id IMG_6714 --set S4.steps=50000`.
@@ -44,8 +44,8 @@ On the box, run it with `/workspace/envs/recon/bin/python` (it needs Python 3.11
 | `--video` | Local clip. Only needed until S0 has run; later runs can pass just `--id`. |
 | `--id` | World id: output goes to `work/<id>/` and `worlds/<id>/v1/`. Defaults to the file name. Use the 11-character YouTube id for YouTube clips. |
 | `--window a,b` | Seconds into the video for S0. |
-| `--preset` | A table in [`config/pipeline.toml`](../config/pipeline.toml). `fast` is a 7k-step S4 for a quick look; `quality` is 50k steps. Without a preset, every stage uses its script defaults. |
-| `--set STAGE.flag=value` | Passes `--flag value` to one stage and overrides the preset. Repeatable. Examples: `S4.steps=50000`, `S2.prompts=person,dog,car`, `S3.kf-fps=10`. The flags are each script's own argparse flags (`python pipeline/<script> -h`). |
+| `--preset` | A table in [`config/pipeline.toml`](../config/pipeline.toml). `fast` is a 7k-step S4 for a quick look; `quality` is 50k steps; `refine` turns on every option in [splat-quality.md](splat-quality.md). Without a preset, every stage uses its script defaults. |
+| `--set STAGE.flag=value` | Passes `--flag value` to one stage and overrides the preset. Repeatable. Examples: `S4.steps=50000`, `S2.prompts=person,dog,car`, `S3.kf-fps=10`, `S4.pose-opt=true`. The flags are each script's own argparse flags (`python pipeline/<script> -h`). On/off flags take `true` or `false`. |
 | `--no-people` | Skips S6a–S8 (no avatars, no people layer). S2 still runs, so people are still erased from the world. |
 | `--stages` | An inclusive range (`S3..S5`) or a list (`S2,S8`). `S3` means S3 and S3b, `S4` means S4a and S4, `S9` means S9a and S9b. |
 | `--force` | Re-runs the selected stages even if they're done. |
@@ -81,12 +81,12 @@ S0 (`s0_ingest.py`) writes `work/<id>/S0/` with these files:
 
 The whole clip is one shot (`shots[0]`, `unreconstructed: []`). The title is the file name. The scene card is empty.
 
-S9b renders the splat from the source cameras and scores it against the frames on non-person pixels (PSNR/SSIM). It writes `work/<id>/qa/`. Use it to compare settings.
+S9b renders the splat from the cameras and scores it against the frames on non-person pixels (PSNR/SSIM), writing `work/<id>/qa/`. Most of those frames were trained on: to compare settings, use the held-out scores from `--set S4.holdout=8` ([splat-quality.md](splat-quality.md)).
 
 ## Outputs, skipping and errors
 
 - After a stage succeeds, the runner writes `work/<id>/.done/<stage>.json` = `{inputs, finished, seconds}`. `inputs` hashes the stage's args (including preset and `--set` flags) and the `finished` time of each dependency. A stage whose hash still matches is skipped. So changing `S4.steps` re-runs S4, S5, S9a and S9b, and nothing else. Hand-edited outputs aren't detected: use `--force`.
-- `work/<id>/run.json` records the id, git commit, preset, `--set` flags, each stage's args and seconds, and the S9b `qa` scores. Keep it alongside any quality experiment.
+- `work/<id>/run.json` records the id, git commit, preset, `--set` flags, each stage's args and seconds, the S9b `qa` scores and the S4 held-out `test` scores. The same record is appended to `work/<id>/runs.jsonl`. `python pipeline/tools/runs.py work/<id> ...` prints that history as a table.
 - stdout is only JSON lines:
   - `{"stage","pct","eta"}`: progress.
   - `{"stage","pct":100,"skipped":true}`: a skipped stage.

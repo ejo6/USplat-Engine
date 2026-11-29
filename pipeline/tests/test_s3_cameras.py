@@ -6,7 +6,7 @@ from scipy.spatial.transform import Rotation
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from s3_cameras import (apply_similarity, check_zoom, chunk_ranges, fit_similarity, interpolate_c2w,  # noqa: E402
-                        keyframe_indices)
+                        keyframe_indices, sharp_keyframes, sharpness)
 
 
 def test_keyframes_include_last_frame():
@@ -50,3 +50,16 @@ def test_fit_similarity_recovers_transform():
     depth = rng.uniform(1, 5, size=(10, 8, 8))
     s2, R2, t2 = fit_similarity(ref, c2w, depth * s, depth)
     np.testing.assert_allclose(apply_similarity(s2, R2, t2, c2w), ref, atol=1e-9)
+
+
+def test_sharp_keyframes_pick_the_sharpest_of_each_window():
+    scores = [0, 5, 1, 1, 9, 2, 3, 0, 0, 7]
+    assert sharp_keyframes(scores, 3) == [0, 1, 4, 6, 9]  # windows 0-2, 3-5, 6-8, 9; first and last always in
+
+
+def test_sharpness_drops_with_blur(tmp_path):
+    from PIL import Image, ImageFilter
+    im = Image.fromarray((np.random.default_rng(0).random((180, 320)) * 255).astype(np.uint8))
+    im.save(tmp_path / "sharp.jpg")
+    im.filter(ImageFilter.GaussianBlur(3)).save(tmp_path / "blur.jpg")
+    assert sharpness(tmp_path / "sharp.jpg") > 10 * sharpness(tmp_path / "blur.jpg")

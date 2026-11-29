@@ -13,4 +13,5 @@ dependencies:
       - xformers==0.0.28.post3
       - numpy==1.26.4
       - plyfile==1.1.3
+      - lpips==0.1.4   # S4 --holdout scores (AlexNet weights download to $TORCH_HOME on first use)
       - gsplat==1.5.3   # CUDA kernels JIT-compile on first use; needs cuda-toolkit above (see smoke.sh gsplat for env vars)

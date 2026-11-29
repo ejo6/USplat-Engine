@@ -8,7 +8,7 @@ Stages S3–S5 and S9 from PRD §7.2. Each reads and writes `work/<id>/<stage>/`
 - **Input:** `S0/frames/*.jpg`, every frame of the window at 30 fps.
 - **One shot only:** the whole clip is solved as one shot. There is no cut detection (it fired on pans and exposure changes), so the clip must be trimmed to one continuous shot: a cut fuses two places into one world.
 - **Method:**
-  - DA3 (`DA3NESTED-GIANT-LARGE-1.1`, metric) runs on keyframes every 6th frame plus the last frame, as **one global solve** (no stitching, Orbis PR #82).
+  - DA3 (`DA3NESTED-GIANT-LARGE-1.1`, metric) runs on keyframes every 6th frame plus the last frame, as **one global solve** (no stitching, Orbis PR #82). With `--sharp`, each keyframe is instead the sharpest frame of its 6-frame window ([splat-quality.md](splat-quality.md)).
   - Poses are interpolated to every frame: slerp for rotation, lerp for position.
   - The clip is rejected (`reconstruction_failed`) if the keyframe focal length varies more than `--zoom-tol` (that means a zoom).
   - Intrinsics are the median across keyframes, scaled to video pixels.
@@ -82,7 +82,11 @@ Stages S3–S5 and S9 from PRD §7.2. Each reads and writes `work/<id>/<stage>/`
   - MCMC densification capped at 1.5M splats (the PRD §10.8 LoD budget). It starts from 300k points back-projected from DA3 depth (beyond 80 m dropped), and SH degree 1.
   - **Random background** each step. With a black background, gaps the splat could see through cost nothing in dark areas, so mist was faked with dark floaters. On the forest clip this removed the large dark blob at the path bend, with alignment PSNR unchanged (27.6 → 27.4). Faint dark patches where sky shows through the canopy remain.
   - Export: splats outside the init points' 0.5–99.5 percentile box (+10% margin) are cropped, then written as a standard 3DGS `S4/world.ply`.
-- **Outputs:** `S4/world.ply` and `S4/train.json` `{steps, seconds, splats, psnr, box, over_needle}`. `psnr` is on non-mover pixels over the last 500 steps. `over_needle` is the share of exported splats past `--max-needle`.
+- **Quality options** (off by default): held-out scoring (`--holdout`), pose refinement (`--pose-opt`, writes `S4/cameras.json`), per-frame colour correction (`--appearance`), and init and depth-loss changes. See [splat-quality.md](splat-quality.md).
+- **Outputs:** `S4/world.ply` and `S4/train.json` `{steps, seconds, splats, psnr, box, over_needle, test, options}`.
+  - `psnr` is on non-mover pixels of the training views over the last 500 steps.
+  - `over_needle` is the share of exported splats past `--max-needle`.
+  - `test` holds the held-out scores (null without `--holdout`).
 - **Measured on the Tokyo-Walk sample** (61 keyframes, A40):
   - 30k steps in 19.7 min (about 25 steps/s), 1.44M splats, 133 MB ply, PSNR 21.9 (a night scene with wet reflections).
   - Step time doesn't depend on clip length, so a 60 s clip should stay well under 30 min.
