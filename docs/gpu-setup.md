@@ -10,7 +10,7 @@ How the GPU box is built and how to bring a fresh pod back up. Weights live on t
 | GPU | 1× A40 48 GB, On-Demand, **$0.60/h**. Datacenter **CA-MTL-1**, which also has H100 (Low availability) for jobs that run out of memory on 48 GB |
 | Image | `runpod/pytorch:2.1.0-cu1290-torch280-ubuntu2404` (driver supports CUDA 13.x, so it runs every env below) |
 | Volume | **Global volume** mounted at `/workspace` (usable from any datacenter, so the GPU type can change). It is GeeseFS (S3-backed): **data only**. No execute bits, and `chmod`, `chown` and setting timestamps are all refused, so nothing that runs can live there (Miniforge, conda envs, git clones and Rust all fail). Symlinks and plain reads/writes work. First 100 GB free, then $0.09/GB/month + IOPS; delete it when done |
-| Container disk | Wiped on every new pod; set it well above the 50 GB default (envs + repos + clip frames). Everything that executes lives in `/root/box` and is symlinked into `/workspace` (`envs`, `miniforge`, `src`, `cargo`, `rust`, `work`, `uploads`, `repo/worlds`, `.cache/torch*`), so `/workspace/envs/...` paths keep working. `setup_gpu.sh snapshot` tars it onto the volume and `link` restores it on a new pod. `work/` and `worlds/` are not snapshotted: a new pod restarts from S0, and `remote.sh` copies `worlds/<id>` to your laptop |
+| Container disk | Wiped on every new pod. Use at least 100 GB (a 200 GB disk was used): the five envs are about 43 GB, the box about 51 GB in total, and `lhm`'s SAM 2 build temporarily pulls an 8 GB torch, which filled a 50 GB disk twice. Everything that executes lives in `/root/box` and is symlinked into `/workspace` (`envs`, `miniforge`, `src`, `cargo`, `rust`, `work`, `uploads`, `repo/worlds`, `.cache/torch*`), so `/workspace/envs/...` paths keep working. `setup_gpu.sh snapshot` tars it onto the volume and `link` restores it on a new pod. `work/` and `worlds/` are not snapshotted: a new pod restarts from S0, and `remote.sh` copies `worlds/<id>` to your laptop |
 | Teammate access | Public keys in `/workspace/authorized_keys` are re-added to every new pod by `setup_gpu.sh link` |
 | Pod settings | SSH over exposed TCP (port 22); global volume mount `/workspace` |
 | Arch | The CUDA arch list is `8.6;9.0` (A40, H100) in `run.py` and `smoke.sh`. An A100 is 8.0: add it and clear `/workspace/.cache/torch_extensions` before switching |
@@ -114,6 +114,7 @@ All via `download_weights.sh`. Hugging Face models land in `HF_HOME=/workspace/h
 
 ## Gotchas
 
+- **`lhm`'s CUDA extensions** (`diff-gaussian-rasterization`, `simple-knn`) compile with the image's `/usr/local/cuda` nvcc 12.9, not the conda 12.1 toolkit, because `build()` doesn't put the env's `bin` on PATH. They import fine under torch 2.3.0+cu121, but a full S7 run on the new box hasn't been tested.
 - **The global volume is GeeseFS:** no exec bit and no `chmod`/`chown`/utimes. `shutil.copy` (it chmods), installers and git clones fail on it, so they run on the container disk. HF downloads work but print harmless "Could not set the permissions" warnings.
 - **`chumpy`** (used by GVHMR and LHM) only builds with `pip install --no-build-isolation chumpy==0.70`, because its setup.py imports pip.
 - **GVHMR checkpoints:** Google Drive blocks scripted downloads, so they come from the HF mirror `camenduru/GVHMR` (same files and sizes as the official Drive folder).

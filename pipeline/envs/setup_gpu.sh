@@ -79,3 +79,4 @@ if [ -n "${full:-}" ]; then
   bash $HERE/download_weights.sh
   [ $bad = 0 ] && snapshot || echo "no snapshot: an env failed, fix it and run: setup_gpu.sh snapshot"
 fi
+exit $bad
