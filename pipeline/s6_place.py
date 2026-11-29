@@ -25,6 +25,12 @@ CONTACT_M = 0.10  # a foot this close to the floor counts as a contact and gets 
 N_JOINTS = 55
 # shortcut: adults only (PRD §12 clips). Shorter solves are SAM fragments or false tracks (IMG_6713: 0.56-0.62 m); lower it for clips with children.
 MIN_HEIGHT_M = 1.2
+# A frame whose pelvis is this far from the median of its visible neighbours (+-HALF_WINDOW frames) is a placement
+# glitch: GVHMR followed SAM's box onto a neighbour for a frame or two, or misjudged the depth. It is left out of
+# `visible`, so the viewer holds the last good pose instead of flying (IMG_6716: jumps of up to 10 m in one frame).
+GLITCH_M = 0.35
+HALF_WINDOW = 15
+MIN_RUN = 5  # shorter runs of good frames between glitches only flash a pose: left out too
 
 
 def progress(pct):
@@ -56,6 +62,25 @@ def pin_offsets(foot_height, k=5):
     pad = k // 2
     dp = np.concatenate([np.repeat(dy[:1], pad), dy, np.repeat(dy[-1:], pad)])
     return np.convolve(dp, np.ones(k) / k, mode="valid")
+
+
+def steady(pelvis, first, visible):
+    """Visible ranges [[a, b], ...] (shot frames) without the frames whose pelvis (span-indexed, span starting at
+    shot frame `first`) is more than GLITCH_M from the median of the visible frames within HALF_WINDOW, and
+    without the runs left shorter than MIN_RUN."""
+    seen = [f for a, b in visible for f in range(a, b + 1)]
+    keep = []
+    for i, f in enumerate(seen):
+        near = [g - first for g in seen[max(0, i - HALF_WINDOW): i + HALF_WINDOW + 1] if abs(g - f) <= HALF_WINDOW]
+        if np.linalg.norm(pelvis[f - first] - np.median(pelvis[near], axis=0)) <= GLITCH_M:
+            keep.append(f)
+    ranges = []
+    for f in keep:
+        if ranges and f == ranges[-1][1] + 1:
+            ranges[-1][1] = f
+        else:
+            ranges.append([f, f])
+    return [r for r in ranges if r[1] - r[0] + 1 >= MIN_RUN]
 
 
 def world_transforms(c2w, scale, transl, A, dy):
@@ -142,6 +167,10 @@ def main():
             continue
         dy = pin_offsets(foot_y - scale * foot_offset)
         W = world_transforms(c2w, scale, transl, A, dy)  # (span, J, 3, 4)
+        pelvis = W[:, 0] @ np.append(rest_joints[0], 1.0)
+        visible = steady(pelvis, int(frames[0]), body["visible"].tolist())
+        dropped = sum(b - a + 1 for a, b in body["visible"]) - sum(b - a + 1 for a, b in visible)
+        print(f"{path.stem}: {dropped} glitch frames left out of visible", file=sys.stderr)
 
         # Index by shot frame; outside the span repeat the edge pose (the avatar is hidden there via `visible`).
         idx = np.clip(np.arange(n_frames) - frames[0], 0, len(frames) - 1)
@@ -159,7 +188,7 @@ def main():
             # Rest space = this person's shaped SMPL-X T-pose, unscaled; the world scale is baked into motion.bin.
             "restJoints": np.round(rest_joints, 5).tolist(),
             "motion": {"url": "motion.bin", "frameCount": n_frames, "layout": "J x 3x4 row-major float32 per frame"},
-            "visible": body["visible"].tolist(),
+            "visible": visible,  # SAM's visible frames minus placement glitches
             "sourceInstance": oid,
             "scale": round(scale, 4),
             "heightM": round(scale * rest_height, 3),  # sanity check: adults ~1.5-1.9, children less
