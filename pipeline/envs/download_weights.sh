@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Downloads model weights onto the network volume. Safe to re-run (skips what exists).
+# Downloads model weights onto the volume (setup_gpu.sh links src/LHM/pretrained_models and src/GVHMR/inputs/checkpoints
+# to /workspace/weights). Safe to re-run (skips what exists).
 # SAM 3 needs HF_TOKEN in /workspace/.env (account with facebook/sam3 access).
 # SMPL/SMPL-X must be copied by hand to /workspace/models/smplx and /workspace/models/smpl (registration-gated).
 set -uo pipefail
@@ -15,8 +16,8 @@ hf 3DAIGC/LHM-1B-HF $W/src/LHM/pretrained_models/huggingface   # S7 avatars
 if [ -n "${HF_TOKEN:-}" ]; then hf facebook/sam3; else echo "W_SKIP facebook/sam3 (no HF_TOKEN)"; fi
 
 cd $W/src/LHM && [ -d pretrained_models/human_model_files ] || \
-  { wget -q https://virutalbuy-public.oss-cn-hangzhou.aliyuncs.com/share/aigc3d/data/LHM/LHM_prior_model.tar \
-    && tar --no-same-owner -xf LHM_prior_model.tar && rm LHM_prior_model.tar && echo "W_OK LHM prior" || echo "W_FAIL LHM prior"; }
+  { wget -qO- https://virutalbuy-public.oss-cn-hangzhou.aliyuncs.com/share/aigc3d/data/LHM/LHM_prior_model.tar \
+    | tar -C $W/weights/LHM --no-same-owner --no-same-permissions --no-overwrite-dir -m -xf - && echo "W_OK LHM prior" || echo "W_FAIL LHM prior"; }  # streamed; the volume rejects chmod/utimes
 
 V=$W/src/Video-Depth-Anything/checkpoints && mkdir -p $V && \
   ln -sf $(ls $HF_HOME/hub/models--depth-anything--Metric-Video-Depth-Anything-Small/snapshots/*/metric_video_depth_anything_vits.pth) $V/ \

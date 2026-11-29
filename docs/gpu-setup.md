@@ -1,6 +1,6 @@
 # GPU box setup (S-07 / KAN-19)
 
-How the GPU box is built and how to bring a fresh pod back up. Everything heavy lives on the **network volume**, so a new pod needs about 1 minute of setup.
+How the GPU box is built and how to bring a fresh pod back up. Weights live on the global volume and the built envs are snapshotted onto it, so a new pod needs one `link` command plus the time to untar the snapshot.
 
 ## Box
 
@@ -9,50 +9,51 @@ How the GPU box is built and how to bring a fresh pod back up. Everything heavy 
 | Provider | RunPod (Vultr Cloud GPUs were unavailable in every region) |
 | GPU | 1× A40 48 GB, On-Demand, **$0.60/h**. Datacenter **CA-MTL-1**, which also has H100 (Low availability) for jobs that run out of memory on 48 GB |
 | Image | `runpod/pytorch:2.1.0-cu1290-torch280-ubuntu2404` (driver supports CUDA 13.x, so it runs every env below) |
-| Volume | **Global volume** mounted at `/workspace` (usable from any datacenter, so the GPU type can change), with `/data` symlinked to it. Read-heavy files only: toolchains, repos, envs, weights. First 100 GB free, then $0.09/GB/month + IOPS; delete it when done. (The earlier build used a 200 GB network volume in CA-MTL-1.) |
-| Container disk | 50 GB, wiped on every new pod. `work/` and `uploads/` live here (symlinks `/workspace/work` and `/workspace/uploads` → `/root/...`, made by `setup_gpu.sh link`), so a new pod loses intermediates and restarts from S0. Final worlds are written to `/workspace/repo/worlds/` on the volume, and `remote.sh` copies them to your laptop |
+| Volume | **Global volume** mounted at `/workspace` (usable from any datacenter, so the GPU type can change). It is GeeseFS (S3-backed): **data only**. No execute bits, and `chmod`, `chown` and setting timestamps are all refused, so nothing that runs can live there (Miniforge, conda envs, git clones and Rust all fail). Symlinks and plain reads/writes work. First 100 GB free, then $0.09/GB/month + IOPS; delete it when done |
+| Container disk | Wiped on every new pod; set it well above the 50 GB default (envs + repos + clip frames). Everything that executes lives in `/root/box` and is symlinked into `/workspace` (`envs`, `miniforge`, `src`, `cargo`, `rust`, `work`, `uploads`, `repo/worlds`, `.cache/torch*`), so `/workspace/envs/...` paths keep working. `setup_gpu.sh snapshot` tars it onto the volume and `link` restores it on a new pod. `work/` and `worlds/` are not snapshotted: a new pod restarts from S0, and `remote.sh` copies `worlds/<id>` to your laptop |
 | Teammate access | Public keys in `/workspace/authorized_keys` are re-added to every new pod by `setup_gpu.sh link` |
-| Pod settings | SSH over exposed TCP (port 22); volume mount `/workspace`; container disk large enough for your longest clip's frames and depth maps |
+| Pod settings | SSH over exposed TCP (port 22); global volume mount `/workspace` |
 | Arch | The CUDA arch list is `8.6;9.0` (A40, H100) in `run.py` and `smoke.sh`. An A100 is 8.0: add it and clear `/workspace/.cache/torch_extensions` before switching |
 | Access | Add your SSH public key in RunPod **Settings → SSH Public Keys** before deploying. Use the pod's **Connect → "SSH over exposed TCP"** line (`ssh root@<ip> -p <port>`); the IP and port change for every new pod |
 
-## Layout on the volume
+## Layout
 
 ```
-/workspace/
-  miniforge/        conda/mamba (base)
-  envs/<name>/      one conda env per model family (see below)
-  src/<repo>/       model repos (cloned --depth 1, unpinned)
+/workspace/  (global volume, data only)
   hf/               HF_HOME (all Hugging Face weights)
+  weights/          LHM/pretrained_models, GVHMR/checkpoints (symlinked into src/ by setup_gpu.sh base)
   models/           SMPL/SMPL-X (copied by hand)
+  cache/            box.tar.zst + box.tar.zst.ok: the snapshot below
+  .cache/torch/     symlink -> container disk (torch hub: big-lama, lpips weights; part of the snapshot)
   .env              HF_TOKEN etc. (never commit)
-  rust/ cargo/      Rust toolchain for Spark build-lod
   repo/pipeline/ repo/config/  copy of this repo's pipeline/ and config/ (remote.sh rsyncs them)
-  repo/worlds/      packaged worlds (final output, kept on the volume)
-  work/ uploads/    symlinks to /root/work and /root/uploads on the container disk (per pod)
+  envs/ miniforge/ src/ cargo/ rust/ work/ uploads/ repo/worlds/ .cache/torch_extensions/   symlinks -> /root/box/...
+/root/box/  (container disk) the real miniforge, envs, src/<repo> (cloned --depth 1, unpinned), cargo, rust, work, uploads, worlds, cache
 ```
+
+The snapshot (`/workspace/cache/box.tar.zst`) holds `miniforge`, `envs`, `src` (weights are symlinks, so not included), `cache/torch` and `cache/torch_extensions` (gsplat's compiled kernels). Re-run `setup_gpu.sh snapshot` after you change an env.
 
 ## Fresh pod (volume already set up)
 
 ```bash
-rsync -rlt pipeline/envs root@<ip>:/workspace/repo/pipeline/ -e "ssh -p <port>"   # if the scripts changed
-ssh root@<ip> -p <port> 'bash /workspace/repo/pipeline/envs/setup_gpu.sh link'    # /data link, apt pkgs, work/ + uploads/ on the container disk, PATH/HF_HOME in .bashrc
+rsync -rl pipeline config root@<ip>:/workspace/repo/ -e "ssh -p <port>"            # if the scripts changed
+ssh root@<ip> -p <port> 'bash /workspace/repo/pipeline/envs/setup_gpu.sh link'    # symlinks, keys, apt, PATH/HF_HOME in .bashrc, restores the snapshot
 ```
 
-Use `rsync -rlt` (not `-a`): the volume rejects `chown`. Use `tar --no-same-owner` for the same reason.
+Run scripts with `bash script.sh` (no exec bit on the volume). Use `rsync -rl` (not `-a` or `-t`): the volume rejects `chown` and timestamps. When extracting tar onto the volume use `--no-same-owner --no-same-permissions -m`, and extract to the real path, not through a symlink.
 
 ## Building from scratch (new volume)
 
 Put `HF_TOKEN=...` in `/workspace/.env` first (SAM 3 is gated), then:
 
 ```bash
-ssh root@<ip> -p <port> 'mkdir -p /workspace/repo/pipeline'
-rsync -rlt pipeline/envs root@<ip>:/workspace/repo/pipeline/ -e "ssh -p <port>"
-ssh root@<ip> -p <port> 'bash /workspace/repo/pipeline/envs/setup_gpu.sh'   # link + base + all 5 envs + weights; re-runnable
+ssh root@<ip> -p <port> 'mkdir -p /workspace/repo'
+rsync -rl pipeline config root@<ip>:/workspace/repo/ -e "ssh -p <port>"
+ssh root@<ip> -p <port> 'bash /workspace/repo/pipeline/envs/setup_gpu.sh'   # link + base + 5 envs + weights + snapshot; re-runnable
 bash pipeline/envs/smoke.sh da3 gsplat sam3 spark gvhmr                      # optional; set SMOKE_CLIP=<mp4>, the default clip needs a Pi3 clone
 ```
 
-`setup_gpu.sh base` installs Miniforge, Rust, the `src/` repos and Spark's `build-lod`; `setup_gpu.sh <env> ...` builds only those envs; `download_weights.sh` can be run alone. SMPL/SMPL-X are not downloaded: copy or link them to `/workspace/models/smplx` and `/workspace/models/smpl` (see Weights), then re-run `download_weights.sh` to link them into GVHMR.
+`setup_gpu.sh base` installs Miniforge, the `src/` repos and Spark's `build-lod` (Rust is only installed to build it); `setup_gpu.sh <env> ...` builds only those envs; `download_weights.sh` can be run alone. SMPL/SMPL-X are not downloaded: copy or link them to `/workspace/models/smplx` and `/workspace/models/smpl` (see Weights), then re-run `download_weights.sh` to link them into GVHMR. A snapshot is only taken if every env built.
 
 ## Versions
 
@@ -96,7 +97,6 @@ All via `download_weights.sh`. Hugging Face models land in `HF_HOME=/workspace/h
 | LHM | `3DAIGC/LHM-1B-HF` + LHM prior tar (Aliyun) → `src/LHM/pretrained_models/` | Prior is an 18.8 GB tar; extracted, then deleted |
 | SMPL / SMPL-X | For now `/workspace/models/smplx` and `/workspace/models/smpl` are symlinks to the copies bundled in LHM's prior (`src/LHM/pretrained_models/human_model_files/`) | Linked into GVHMR `inputs/checkpoints/body_models/`. The SMPL licence expects each user to register at smpl-x.is.tue.mpg.de / smpl.is.tue.mpg.de (Adam, S-02) |
 
-Volume use after setup: about 50 GB of 187 GB.
 
 ## Smoke tests
 
@@ -114,7 +114,7 @@ Volume use after setup: about 50 GB of 187 GB.
 
 ## Gotchas
 
-- **Network volume rejects `chown`:** use `rsync -rlt` and `tar --no-same-owner`.
+- **The global volume is GeeseFS:** no exec bit and no `chmod`/`chown`/utimes. `shutil.copy` (it chmods), installers and git clones fail on it, so they run on the container disk. HF downloads work but print harmless "Could not set the permissions" warnings.
 - **`chumpy`** (used by GVHMR and LHM) only builds with `pip install --no-build-isolation chumpy==0.70`, because its setup.py imports pip.
 - **GVHMR checkpoints:** Google Drive blocks scripted downloads, so they come from the HF mirror `camenduru/GVHMR` (same files and sizes as the official Drive folder).
 - **`pkg_resources`:** Video Depth Anything's `imageio-ffmpeg 0.4.7` and SAM 3's `model_builder.py` both import it, so `depth` and `sam3` pin `setuptools==69.5.1`. Also set `IMAGEIO_FFMPEG_EXE=/usr/bin/ffmpeg`.
