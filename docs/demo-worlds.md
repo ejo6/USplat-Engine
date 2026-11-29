@@ -1,6 +1,6 @@
 # Demo worlds
 
-Packaged worlds live in `worlds/<id>/v1/`. Only `9lY7iZl1KbI` is committed. Every other world folder is
+Packaged worlds live in `worlds/<id>/v<N>/`; the viewer loads the newest, or `?v=N` to pin one. Only `9lY7iZl1KbI` is committed. Every other world folder is
 git-ignored (`/worlds/*` in `.gitignore`, KAN-89) because each one adds 40–220 MB to the repo history for good.
 Share them outside git: copy the folder from the GPU box or a teammate into `worlds/`. Then
 `cd web && npm i && npm run dev` and open `http://localhost:5173/w/<id>`. `web/public/worlds` is a symlink to
@@ -27,16 +27,16 @@ A world folder needs only what the viewer loads: `manifest.json`, `video.mp4`, `
 | `IMG_6723` | Hallway hangout | no | 17 people |
 
 **What the carousel shows (KAN-93).** The landing and `/unavailable` carousels list the world folders that are
-actually on *your* machine: every `worlds/<folder>/v1/manifest.json`. This list comes from `/worlds-index.json`, which
+actually on *your* machine: every `worlds/<folder>/v<N>/manifest.json` (newest `N` per folder). This list comes from `/worlds-index.json`, which
 `web/vite.config.ts` serves in dev (re-read on every request, so a copied-in world appears on refresh) and writes into
-the build. Each card links to `/w/<folder>`, which the viewer resolves to `worlds/<folder>/v1/`. Any folder name
+the build. Each card links to `/w/<folder>`, which the viewer resolves to the newest `worlds/<folder>/v<N>/` (`/w/<folder>?v=2` pins a version). Any folder name
 works, including `IMG_*` uploads and renamed copies such as `IMG_6719000`.
 
 - **Cover:** for an 11-character YouTube id, YouTube's 1280×720 `maxresdefault.jpg`; otherwise (or when YouTube has
   no maxres cover) a frame at 0.5 s of the world's own `video.mp4`. No `thumb.jpg` is needed.
 - **No title or credit on the cards:** we don't reliably know each video's name, so a card is just its cover and
   link. (`web/public/gallery.json`, the old hand-curated list, was removed.)
-- **Left out:** `worlds/test/` (the G1 fixture), folders without `v1/manifest.json`, and an alternate build such as
+- **Left out:** `worlds/test/` (the G1 fixture), folders without a `v<N>/manifest.json`, and an alternate build such as
   `2PBXchYQdao-atlas` when the folder named for its `youtubeId` also exists.
 
 **Landing and /unavailable (KAN-88).** No new videos are processed for the demo. The landing form opens `/w/<id>`
