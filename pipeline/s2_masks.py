@@ -27,6 +27,10 @@ from PIL import Image
 
 STAGE = "S2"
 KEEP_FRAMES = 32  # tracker look-back kept in the session (>= num_maskmem and max object pointers)
+# Frames per SAM 3 session. The session holds every preprocessed frame in RAM: 1800 frames (60 s) went past the
+# A40 pod's 50 GB container limit and was OOM-killed; 1111 frames fit. Ids are per chunk (offset by 1000 * chunk),
+# so a person crossing a chunk boundary becomes two tracks; the union mask is unaffected.
+CHUNK_FRAMES = 900
 MODEL_ID = "facebook/sam3"
 
 
@@ -84,8 +88,7 @@ def main():
     frame_paths = sorted((args.work / "S0" / "frames").glob("*.jpg"))
     if not frame_paths:
         sys.exit(f"no frames in {args.work / 'S0' / 'frames'}")
-    frames = [Image.open(p).convert("RGB") for p in frame_paths]
-    width, height = frames[0].size
+    width, height = Image.open(frame_paths[0]).size
     prompts = load_prompts(args.prompts)
 
     from transformers import Sam3VideoModel, Sam3VideoProcessor
@@ -96,13 +99,6 @@ def main():
     # Default is 10000 (no cap): a crowd makes the per-frame N x N mask IoU and tracker state blow GPU memory.
     model.max_num_objects = args.max_objects
     processor = Sam3VideoProcessor.from_pretrained(MODEL_ID)
-    # Frames and per-frame tracker state live on CPU so a 60 s clip doesn't fill GPU memory.
-    session = processor.init_video_session(
-        video=frames, inference_device=device, processing_device="cpu", video_storage_device="cpu",
-        inference_state_device="cpu", dtype=dtype,
-    )
-    session = processor.add_text_prompt(inference_session=session, text=list(prompts))
-    del frames
 
     if out.exists():
         shutil.rmtree(out)
@@ -110,33 +106,46 @@ def main():
     union_dir.mkdir(parents=True)
 
     tracks = {}  # objId -> {prompt, frames, boxes, scores}
-    n, t0 = len(frame_paths), time.time()
-    with torch.inference_mode():
-        for i, mo in enumerate(model.propagate_in_video_iterator(inference_session=session)):
-            o = processor.postprocess_outputs(session, mo)
-            f = mo.frame_idx
-            # The tracker only reads back num_maskmem frames and 16 object pointers; drop older non-conditioning
-            # outputs or state grows with clip length (KAN-76: 1800 frames OOM'd a 44 GB A40 at 80%).
-            for per_obj in session.output_dict_per_obj.values():
-                past = per_obj["non_cond_frame_outputs"]
-                for k in [k for k in past if k < f - KEEP_FRAMES]:
-                    del past[k]
-            png = frame_paths[f].stem + ".png"  # same name as the source frame, whatever S0's numbering
-            prompt_of = {oid: p for p, ids in o["prompt_to_obj_ids"].items() for oid in ids}
-            masks = o["masks"]
-            union = masks.any(0) if len(masks) else torch.zeros(height, width, dtype=torch.bool)
-            save_mask(dilate(union.to(device), args.dilate), union_dir / png)
-            for oid, m, box, score in zip(o["object_ids"].tolist(), masks, o["boxes"].tolist(), o["scores"].tolist()):
-                t = tracks.setdefault(oid, {"prompt": prompt_of.get(oid), "frames": [], "boxes": [], "scores": []})
-                t["frames"].append(f)
-                t["boxes"].append([f] + [round(v, 1) for v in box])
-                t["scores"].append(score)
-                inst_dir = out / "masks" / f"o{oid}"
-                inst_dir.mkdir(exist_ok=True)
-                save_mask(m, inst_dir / png)
-            if i % 30 == 0:
-                done = i + 1
-                progress(100 * done / n, round((time.time() - t0) / done * (n - done)))
+    n, t0, done = len(frame_paths), time.time(), 0
+    for k, start in enumerate(range(0, n, CHUNK_FRAMES)):
+        chunk = frame_paths[start:start + CHUNK_FRAMES]
+        # Frames and per-frame tracker state live on CPU so a long chunk doesn't fill GPU memory.
+        session = processor.init_video_session(
+            video=[Image.open(p).convert("RGB") for p in chunk], inference_device=device, processing_device="cpu",
+            video_storage_device="cpu", inference_state_device="cpu", dtype=dtype,
+        )
+        session = processor.add_text_prompt(inference_session=session, text=list(prompts))
+        with torch.inference_mode():
+            for mo in model.propagate_in_video_iterator(inference_session=session):
+                o = processor.postprocess_outputs(session, mo)
+                f = start + mo.frame_idx
+                # The tracker only reads back num_maskmem frames and 16 object pointers; drop older non-conditioning
+                # outputs or state grows with clip length (KAN-76: 1800 frames OOM'd a 44 GB A40 at 80%).
+                for per_obj in session.output_dict_per_obj.values():
+                    past = per_obj["non_cond_frame_outputs"]
+                    for old in [old for old in past if old < mo.frame_idx - KEEP_FRAMES]:
+                        del past[old]
+                png = frame_paths[f].stem + ".png"  # same name as the source frame, whatever S0's numbering
+                prompt_of = {oid: p for p, ids in o["prompt_to_obj_ids"].items() for oid in ids}
+                masks = o["masks"]
+                union = masks.any(0) if len(masks) else torch.zeros(height, width, dtype=torch.bool)
+                save_mask(dilate(union.to(device), args.dilate), union_dir / png)
+                for oid, m, box, score in zip(o["object_ids"].tolist(), masks, o["boxes"].tolist(),
+                                              o["scores"].tolist()):
+                    gid = oid + 1000 * k
+                    t = tracks.setdefault(gid, {"prompt": prompt_of.get(oid), "frames": [], "boxes": [], "scores": []})
+                    t["frames"].append(f)
+                    t["boxes"].append([f] + [round(v, 1) for v in box])
+                    t["scores"].append(score)
+                    inst_dir = out / "masks" / f"o{gid}"
+                    inst_dir.mkdir(exist_ok=True)
+                    save_mask(m, inst_dir / png)
+                done += 1
+                if done % 30 == 1:
+                    progress(100 * done / n, round((time.time() - t0) / done * (n - done)))
+        del session
+        if device == "cuda":
+            torch.cuda.empty_cache()
 
     instances = []
     for oid, t in sorted(tracks.items()):
