@@ -9,43 +9,54 @@ How the GPU box is built and how to bring a fresh pod back up. Everything heavy 
 | Provider | RunPod (Vultr Cloud GPUs were unavailable in every region) |
 | GPU | 1× A40 48 GB, On-Demand, **$0.60/h**. Datacenter **CA-MTL-1**, which also has H100 (Low availability) for jobs that run out of memory on 48 GB |
 | Image | `runpod/pytorch:2.1.0-cu1290-torch280-ubuntu2404` (driver supports CUDA 13.x, so it runs every env below) |
-| Volume | 200 GB high-performance network volume mounted at `/workspace`, with `/data` symlinked to it. $28/month: delete it after the hackathon |
+| Volume | **Global volume** mounted at `/workspace` (usable from any datacenter, so the GPU type can change), with `/data` symlinked to it. Read-heavy files only: toolchains, repos, envs, weights. First 100 GB free, then $0.09/GB/month + IOPS; delete it when done. (The earlier build used a 200 GB network volume in CA-MTL-1.) |
+| Container disk | 50 GB, wiped on every new pod. `work/` and `uploads/` live here (symlinks `/workspace/work` and `/workspace/uploads` → `/root/...`, made by `setup_gpu.sh link`), so a new pod loses intermediates and restarts from S0. Final worlds are written to `/workspace/repo/worlds/` on the volume, and `remote.sh` copies them to your laptop |
 | Teammate access | Public keys in `/workspace/authorized_keys` are re-added to every new pod by `setup_gpu.sh link` |
-| Pod settings | Container disk 50 GB (wiped on every new pod); SSH over exposed TCP (port 22); volume mount `/workspace` |
+| Pod settings | SSH over exposed TCP (port 22); volume mount `/workspace`; container disk large enough for your longest clip's frames and depth maps |
+| Arch | The CUDA arch list is `8.6;9.0` (A40, H100) in `run.py` and `smoke.sh`. An A100 is 8.0: add it and clear `/workspace/.cache/torch_extensions` before switching |
 | Access | Add your SSH public key in RunPod **Settings → SSH Public Keys** before deploying. Use the pod's **Connect → "SSH over exposed TCP"** line (`ssh root@<ip> -p <port>`); the IP and port change for every new pod |
 
 ## Layout on the volume
 
 ```
 /workspace/
-  miniforge/        conda/mamba (base)          deno/        Deno (yt-dlp PO tokens)
+  miniforge/        conda/mamba (base)
   envs/<name>/      one conda env per model family (see below)
-  src/<repo>/       model repos (cloned --depth 1)
+  src/<repo>/       model repos (cloned --depth 1, unpinned)
   hf/               HF_HOME (all Hugging Face weights)
-  models/           SMPL/SMPL-X (copied by hand), weights.log
-  work/ worlds/     pipeline output          .env    HF_TOKEN etc. (never commit)
+  models/           SMPL/SMPL-X (copied by hand)
+  .env              HF_TOKEN etc. (never commit)
   rust/ cargo/      Rust toolchain for Spark build-lod
   repo/pipeline/ repo/config/  copy of this repo's pipeline/ and config/ (remote.sh rsyncs them)
+  repo/worlds/      packaged worlds (final output, kept on the volume)
+  work/ uploads/    symlinks to /root/work and /root/uploads on the container disk (per pod)
 ```
 
 ## Fresh pod (volume already set up)
 
 ```bash
 rsync -rlt pipeline/envs root@<ip>:/workspace/repo/pipeline/ -e "ssh -p <port>"   # if the scripts changed
-ssh root@<ip> -p <port> 'bash /workspace/repo/pipeline/envs/setup_gpu.sh link'    # /data link, apt pkgs, PATH/HF_HOME in .bashrc
+ssh root@<ip> -p <port> 'bash /workspace/repo/pipeline/envs/setup_gpu.sh link'    # /data link, apt pkgs, work/ + uploads/ on the container disk, PATH/HF_HOME in .bashrc
 ```
 
-Use `rsync -rlt` (not `-a`): the network volume rejects `chown`. Use `tar --no-same-owner` for the same reason.
+Use `rsync -rlt` (not `-a`): the volume rejects `chown`. Use `tar --no-same-owner` for the same reason.
 
-## Building from scratch
+## Building from scratch (new volume)
+
+Put `HF_TOKEN=...` in `/workspace/.env` first (SAM 3 is gated), then:
 
 ```bash
-bash pipeline/envs/setup_gpu.sh            # all envs; or: setup_gpu.sh recon sam3 ...
-bash pipeline/envs/download_weights.sh     # weights (re-runnable)
-bash pipeline/envs/smoke.sh da3 gsplat sam3 lama lhm spark gvhmr
+ssh root@<ip> -p <port> 'mkdir -p /workspace/repo/pipeline'
+rsync -rlt pipeline/envs root@<ip>:/workspace/repo/pipeline/ -e "ssh -p <port>"
+ssh root@<ip> -p <port> 'bash /workspace/repo/pipeline/envs/setup_gpu.sh'   # link + base + all 5 envs + weights; re-runnable
+bash pipeline/envs/smoke.sh da3 gsplat sam3 spark gvhmr                      # optional; set SMOKE_CLIP=<mp4>, the default clip needs a Pi3 clone
 ```
 
-Base install (once): `apt install git git-lfs ffmpeg build-essential`, Miniforge at `/workspace/miniforge`, then `git clone --depth 1` of each repo into `/workspace/src`.
+`setup_gpu.sh base` installs Miniforge, Rust, the `src/` repos and Spark's `build-lod`; `setup_gpu.sh <env> ...` builds only those envs; `download_weights.sh` can be run alone. SMPL/SMPL-X are not downloaded: copy or link them to `/workspace/models/smplx` and `/workspace/models/smpl` (see Weights), then re-run `download_weights.sh` to link them into GVHMR.
+
+## Versions
+
+The pod is **Ubuntu 24.04**, CUDA toolkit **12.9**, system torch **2.8.0** (image `runpod/pytorch:2.1.0-cu1290-torch280-ubuntu2404`, where 2.1.0 is the RunPod template version). The system torch is never used: each env below has its own torch with its own bundled CUDA runtime, and the driver supports CUDA 13.x, so all of them run. `nvcc` comes from the conda `cuda-toolkit` (12.4 in `recon`, 12.1 in `lhm`), not from the image.
 
 ## Envs
 
@@ -53,7 +64,7 @@ Run with `/workspace/envs/<name>/bin/python` (no activation needed). Specs: `pip
 
 | Env | Python / torch | Contents | Used by |
 |---|---|---|---|
-| `recon` | 3.11 / 2.5.1 cu124 | Depth Anything 3 (editable), gsplat 1.5.3, plyfile, conda `cuda-toolkit=12.4`. Also runs `run.py` itself, S0 (system ffmpeg) and S4a LaMa (TorchScript) | S0, S3–S5, S9 |
+| `recon` | 3.11 / 2.5.1 cu124 | Depth Anything 3 (editable), gsplat 1.5.3, lpips (S4 held-out scores), plyfile, conda `cuda-toolkit=12.4`. Also runs `run.py` itself, S0 (system ffmpeg) and S4a LaMa (TorchScript) | S0, S3–S5, S9 |
 | `sam3` | 3.12 / 2.7.1 cu126 | SAM 3 repo (editable) + transformers 5.24 (`Sam3VideoModel`, used by `s2_masks.py`) + kernels | S2 (Adam) |
 | `people` | 3.10 / 2.3.0 cu121 | GVHMR (editable, pytorch3d wheel) | S6 |
 | `lhm` | 3.10 / 2.3.0 cu121 | LHM requirements, pytorch3d, BasicSR, SAM 2 fork, diff-gaussian-rasterization, simple-knn, conda `cuda-toolkit=12.1` | S7 (Adam) |
