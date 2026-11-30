@@ -35,6 +35,13 @@ export function inRanges(frame: number, ranges: number[][]): boolean {
   return ranges.some(([a, b]) => frame >= a && frame <= b);
 }
 
+/** True from the first visible frame through the last, gaps included: when a splat avatar is in the world. Before a
+ * person first appears and after they last leave they're hidden, so people come and go as in the video instead of
+ * standing in the world for the whole clip (IMG_6723: poster figures and duplicates stood around throughout). */
+export function inSpan(frame: number, ranges: number[][]): boolean {
+  return ranges.length > 0 && frame >= ranges[0][0] && frame <= ranges[ranges.length - 1][1];
+}
+
 const EDGE_FRAMES = 15; // body placement is unreliable while a person enters or leaves the frame
 
 /** The frame to pose from (KAN-78): `frame` while the person is well inside a visible range, else the nearest
@@ -95,13 +102,14 @@ export class Avatar {
     this.group.add(splat ? splat.mesh : this.bones, this.shadow);
   }
 
-  /** Pose the avatar at shot frame `frame`. A splat avatar holds its last seen pose while off-screen; a skeleton hides. */
+  /** Pose the avatar at shot frame `frame`. A splat avatar is shown from the person's first visible frame to their
+   * last, holding its last seen pose while they're out of shot in between; a skeleton shows only when visible. */
   setFrame(frame: number) {
     const { joints, restJoints, motion: m, visible } = this.person;
     let f = Math.min(Math.max(frame, 0), m.frameCount - 1);
-    if (this.splat) f = heldFrame(f, visible);
-    this.group.visible = inRanges(f, visible);
+    this.group.visible = this.splat ? inSpan(f, visible) : inRanges(f, visible);
     if (!this.group.visible) return;
+    if (this.splat) f = heldFrame(f, visible);
 
     if (this.splat) {
       const m = this.motion;
