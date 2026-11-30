@@ -11,6 +11,7 @@ Run in the `people` env (GVHMR):  python pipeline/s6_body.py --work work/<youtub
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -90,7 +91,8 @@ def main():
     model = model.eval().cuda()
     vitpose, extractor = VitPoseExtractor(), Extractor()
 
-    out.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(out, ignore_errors=True)  # S6b places every body here: drop those of tracks S2 no longer has
+    out.mkdir(parents=True)
     for n_done, person in enumerate(people):
         f0 = person["visible"][0][0]
         f1 = person["visible"][-1][1]
