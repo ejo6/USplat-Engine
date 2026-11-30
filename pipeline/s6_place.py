@@ -31,6 +31,9 @@ MIN_HEIGHT_M = 1.2
 GLITCH_M = 0.35
 HALF_WINDOW = 15
 MIN_RUN = 5  # shorter runs of good frames between glitches only flash a pose: left out too
+# People with fewer steady frames than this are dropped: figures in a poster or photo (IMG_6723: 6-38 frames each, as
+# GVHMR's poses on a flat picture jitter) and brief false tracks. The real people there kept 117-478.
+MIN_STEADY = 45
 
 
 def progress(pct):
@@ -169,8 +172,13 @@ def main():
         W = world_transforms(c2w, scale, transl, A, dy)  # (span, J, 3, 4)
         pelvis = W[:, 0] @ np.append(rest_joints[0], 1.0)
         visible = steady(pelvis, int(frames[0]), body["visible"].tolist())
-        dropped = sum(b - a + 1 for a, b in body["visible"]) - sum(b - a + 1 for a, b in visible)
+        steady_frames = sum(b - a + 1 for a, b in visible)
+        dropped = sum(b - a + 1 for a, b in body["visible"]) - steady_frames
         print(f"{path.stem}: {dropped} glitch frames left out of visible", file=sys.stderr)
+        if steady_frames < MIN_STEADY:
+            print(f"skip {path.stem}: {steady_frames} steady frames", file=sys.stderr)
+            progress(100 * (n + 1) / len(bodies))
+            continue
 
         # Index by shot frame; outside the span repeat the edge pose (the avatar is hidden there via `visible`).
         idx = np.clip(np.arange(n_frames) - frames[0], 0, len(frames) - 1)
