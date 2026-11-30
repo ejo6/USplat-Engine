@@ -12,7 +12,12 @@ hf() { python -c "from huggingface_hub import snapshot_download as s; print(s('$
 
 hf depth-anything/DA3NESTED-GIANT-LARGE-1.1      # S3 cameras+depth (best quality)
 hf depth-anything/Metric-Video-Depth-Anything-Small   # S8 people layer (pipeline/s8_people_layer.py), linked below
-hf 3DAIGC/LHM-1B-HF $W/src/LHM/pretrained_models/huggingface   # S7 avatars
+# S7 avatars. LHM resolves model_name=LHM-1B to ModelScope's local copy first (pretrained_models/Damo_XR_Lab/LHM-1B),
+# then the HF cache. The HF repo (3DAIGC/LHM-1B) fails to build (HfModel.__init__ missing 'config'), so fetch
+# ModelScope's (6.9 GB, ~30 min) and link it where LHM looks first; otherwise S7 downloads it on its first run.
+P=$W/src/LHM/pretrained_models
+[ -e $P/Damo_XR_Lab/LHM-1B ] || { D=$($W/envs/lhm/bin/python -c "from modelscope import snapshot_download as s; print(s('Damo_XR_Lab/LHM-1B', cache_dir='$P'))" | tail -1) \
+  && mkdir -p $P/Damo_XR_Lab && ln -sfn "$D" $P/Damo_XR_Lab/LHM-1B && echo "W_OK LHM-1B" || echo "W_FAIL LHM-1B"; }
 if [ -n "${HF_TOKEN:-}" ]; then hf facebook/sam3; else echo "W_SKIP facebook/sam3 (no HF_TOKEN)"; fi
 
 cd $W/src/LHM && [ -d pretrained_models/human_model_files ] || \

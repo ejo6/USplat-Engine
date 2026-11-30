@@ -74,7 +74,17 @@ All are off by default, so a plain run reproduces the demo worlds. `--preset ref
 
 ## Results
 
-None yet: the options above haven't been run on a GPU.
+No held-out comparison yet: the protocol above hasn't been run. The `refine` preset did build the v2 worlds of 2026-11-29 (all options on, 30k steps, no holdout). Their numbers aren't comparable across clips, but they show where it struggles:
+
+| World | Train PSNR | S9b align PSNR / SSIM | Splats | Notes |
+|---|---|---|---|---|
+| IMG_6716 v2 | 36.0 | 28.5 / 0.962 | 1.42M | Phone clip; pose-opt moved keyframes 0.6 cm median, 2.2 cm max |
+| IMG_6722 v2 | 33.2 | 24.2 / 0.944 | 1.37M | Phone clip |
+| IMG_6723 v2 | 31.5 | 23.7 / 0.908 | 1.41M | Phone clip |
+| 2PBXchYQdao v2 | 29.9 | 22.4 / 0.871 | 1.47M | YouTube |
+| h357f076SRw v2 | 28.4 | 19.4 / 0.783 | 1.41M | YouTube, dense forest |
+| CEl6P5wo6ro v2 | 20.2 | 18.4 / 0.769 | 0.65M | YouTube, dark stone chamber with a crowd: failed (blurry) |
+
 
 | Clip | Run | psnr | psnr_cc | ssim | lpips | Notes |
 |---|---|---|---|---|---|---|

@@ -15,11 +15,13 @@ One command turns a local video into a world package. Box setup: [gpu-setup.md](
 pipeline/remote.sh root@<ip>:<port> ~/Movies/IMG_6714.MOV --preset fast
 ```
 
-`remote.sh` copies `pipeline/`, `config/` and the clip to the box, then starts `run.py` there under `nohup` (a dropped ssh doesn't kill it) and streams its progress. When the run finishes, it copies `worlds/<id>/` back to your laptop, plus `run.json`, `runs.jsonl`, S4's `train.json` and `qa/` into `work/<id>/`.
+`remote.sh` copies `pipeline/`, `config/` and the clip to the box, then starts `run.py` there under `nohup` (a dropped ssh doesn't kill it) and streams its progress. When the run finishes, it copies the packaged world back into the **next free** `worlds/<id>/v<N>/` on your laptop, so earlier versions stay and the viewer opens the newest (`?v=N` pins one). It also copies `run.json`, `runs.jsonl`, S4's `train.json` and `qa/` into `work/<id>/`.
+- **Connection drops:** ssh keepalives end a dead progress stream within about 2 min. `remote.sh` then waits for the run to exit on the box before copying anything back, so it never copies a half-finished world.
+- **Don't edit `remote.sh` while a copy is running:** bash reads the script as it goes, so an edit can make the running copy re-run earlier lines, such as launching `run.py` again.
 
 - Everything after the clip is passed to `run.py`.
 - To re-run stages of a clip that's already on the box, pass `--id` instead of a file: `pipeline/remote.sh root@<ip>:<port> --id IMG_6714 --set S4.steps=50000`.
-- `GPU=1` picks a GPU, and `SSH_OPTS="-i $HOME/.ssh/id_ed25519"` adds ssh options. Check that the GPU is free first (`nvidia-smi`). Use one clip per GPU, because S2 and S3 each need most of an A40. Never kill a process you didn't start.
+- `GPU=1` picks a GPU, and `SSH_OPTS="-i $HOME/.ssh/id_ed25519"` adds ssh options. Check that the GPU is free first (`nvidia-smi`). Run one clip at a time, because S2 and S3 each need most of an A40, and the pod's container has 50 GB of RAM in total (see gpu-setup.md, Gotchas). Never kill a process you didn't start.
 - Then view the world: run `npm --prefix web run dev` and open `http://localhost:5173/w/<id>`. Click to look, WASD to walk, C to rejoin the camera.
 
 **YouTube clips:** YouTube blocks the box, so download on the laptop first:
