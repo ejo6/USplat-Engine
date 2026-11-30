@@ -28,9 +28,11 @@ from PIL import Image
 STAGE = "S2"
 KEEP_FRAMES = 32  # tracker look-back kept in the session (>= num_maskmem and max object pointers)
 # Frames per SAM 3 session. The session holds every preprocessed frame in RAM: 1800 frames (60 s) went past the
-# A40 pod's 50 GB container limit and was OOM-killed; 1111 frames fit. Ids are per chunk (offset by 1000 * chunk),
-# so a person crossing a chunk boundary becomes two tracks; the union mask is unaffected.
+# A40 pod's 50 GB container limit and was OOM-killed; 1111 frames fit. Ids are per chunk (offset by 1000 * chunk);
+# a track ending on a chunk's last frame is joined to the next chunk's track that starts on the next frame with an
+# overlapping box (JOIN_IOU), so a person crossing the boundary stays one track.
 CHUNK_FRAMES = 900
+JOIN_IOU = 0.5
 MODEL_ID = "facebook/sam3"
 
 
@@ -56,6 +58,36 @@ def to_ranges(frames):
         else:
             ranges.append([f, f])
     return ranges
+
+
+def iou(a, b):
+    """IoU of two [x0, y0, x1, y1] boxes."""
+    w = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    h = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = w * h
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def join_chunks(tracks, boundaries):
+    """Merge, in place, each track that starts on a chunk boundary frame into the track ending on the frame before
+    with the best box IoU (at least JOIN_IOU), one-to-one and same prompt. Returns [(kept id, merged id), ...]."""
+    joined = []
+    for b in boundaries:
+        enders = [g for g, t in tracks.items() if t["frames"][-1] == b - 1]
+        starters = [g for g, t in tracks.items() if t["frames"][0] == b]
+        pairs = sorted(((iou(tracks[e]["boxes"][-1][1:], tracks[s]["boxes"][0][1:]), e, s) for e in enders
+                        for s in starters if tracks[e]["prompt"] == tracks[s]["prompt"]), reverse=True)
+        used = set()
+        for score, e, s in pairs:
+            if score < JOIN_IOU or e in used or s in used:
+                continue
+            used |= {e, s}
+            for key in ("frames", "boxes", "scores"):
+                tracks[e][key] += tracks[s][key]
+            del tracks[s]
+            joined.append((e, s))
+    return joined
 
 
 def dilate(mask, px):
@@ -146,6 +178,11 @@ def main():
         del session
         if device == "cuda":
             torch.cuda.empty_cache()
+
+    for keep, merged in join_chunks(tracks, range(CHUNK_FRAMES, n, CHUNK_FRAMES)):
+        for png in (out / "masks" / f"o{merged}").iterdir():
+            png.replace(out / "masks" / f"o{keep}" / png.name)
+        (out / "masks" / f"o{merged}").rmdir()
 
     instances = []
     for oid, t in sorted(tracks.items()):
