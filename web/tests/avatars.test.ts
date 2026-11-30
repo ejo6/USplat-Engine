@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { Avatar, heldFrame, inRanges, jointWorld, type PersonFile } from '../src/people/avatars.ts';
+import { Avatar, heldFrame, inRanges, inSpan, jointWorld, type PersonFile } from '../src/people/avatars.ts';
 
 const J = 12; // enough joints to include the SMPL-X feet (10, 11)
 
@@ -86,4 +86,13 @@ test('heldFrame holds the last reliable frame, or the first before any', () => {
   assert.equal(heldFrame(3, r), 25);
   assert.equal(heldFrame(3, []), 3);
   assert.equal(heldFrame(11, [[10, 14]]), 11); // short range: trimmed by a quarter, [11, 13]
+});
+
+test('inSpan covers first to last visible frame, gaps included', () => {
+  const r = [[10, 110], [200, 300]];
+  assert.equal(inSpan(9, r), false); // before the person appears
+  assert.equal(inSpan(150, r), true); // out of shot between appearances: held
+  assert.equal(inSpan(300, r), true);
+  assert.equal(inSpan(301, r), false); // after they last leave
+  assert.equal(inSpan(0, []), false);
 });

@@ -10,21 +10,23 @@ A world folder needs only what the viewer loads: `manifest.json`, `video.mp4`, `
 `s0/cameras.json` and `s0/world.rad`, plus the S5 bounds and people files when present.
 `pipeline/s9_package.py` builds the folder. Sources, frames and the training `world.ply` stay in `work/`.
 
+Versions: v1 is the hackathon build. v2/v3 were rebuilt on 2026-11-29 with the `refine` preset (splat-quality.md) and the people fixes in people-pipeline.md.
+
 | ID | Title | In git | Notes |
 |---|---|---|---|
 | `9lY7iZl1KbI` | Misty forest path | yes | No people. G2 alignment PSNR 27.6 / SSIM 0.89 (KAN-30) |
-| `2PBXchYQdao` | Modern living room | no | No people |
-| `CEl6P5wo6ro` | Dark hallway | no | No people |
+| `2PBXchYQdao` | Modern living room | no | No people. v2: `refine` preset |
+| `CEl6P5wo6ro` | Dark hallway | no | No people. v2: 8:46–9:46 (60 s), `refine`, people masked out and not added back. **Failed reconstruction** (blurry renders: dark stone chamber, crowd, YouTube compression); keep v1 |
 | `CThxyXWWqA0` | Hilltop overlook | no | 10 people, holo layer |
 | `SJZnVmv_8Ns` | Snowy ridge traverse | no | 1 person |
 | `evADsZV13gc` | Cathedral nave | no | 6 people |
-| `h357f076SRw` | Mossy forest trail | no | 1 person |
+| `h357f076SRw` | Mossy forest trail | no | No people (v1's "person" was a red trail marker SAM matched). v2: `refine`, `--no-people` |
 | `IMG_6713` | Study room 360 | no | 1 person |
 | `IMG_6714` | Study room walkaround | no | No people |
-| `IMG_6716` | Lounge chair spin | no | 3 people |
+| `IMG_6716` | Lounge chair spin | no | 3 people. v2: `refine`. v3: v2 + S6b glitch filter (before track linking) |
 | `IMG_6719` | Meeting room corner | no | 5 people |
-| `IMG_6722` | Fourth floor hallway | no | 5 people |
-| `IMG_6723` | Hallway hangout | no | 17 people |
+| `IMG_6722` | Fourth floor hallway | no | v1: 5 people. v2: `refine` + track linking, 4 people |
+| `IMG_6723` | Hallway hangout | no | 3 real people; v1's 17 were duplicates and figures in a poster. v2: `refine` + track linking + S6b's steady-frame minimum |
 
 **What the carousel shows (KAN-93).** The landing and `/unavailable` carousels list the world folders that are
 actually on *your* machine: every `worlds/<folder>/v<N>/manifest.json` (newest `N` per folder). This list comes from `/worlds-index.json`, which

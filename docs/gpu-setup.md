@@ -94,7 +94,7 @@ All via `download_weights.sh`. Hugging Face models land in `HF_HOME=/workspace/h
 | Video Depth Anything | `depth-anything/Metric-Video-Depth-Anything-Small` | Symlinked into `src/Video-Depth-Anything/checkpoints/` (S8) |
 | big-lama | TorchScript `big-lama.pt` (GitHub release of simple-lama-inpainting) | `/workspace/.cache/torch/hub/checkpoints/` (S4a) |
 | GVHMR | HF mirror `camenduru/GVHMR` → `src/GVHMR/inputs/checkpoints/` | dpvo, gvhmr, hmr2, vitpose, yolo |
-| LHM | `3DAIGC/LHM-1B-HF` + LHM prior tar (Aliyun) → `src/LHM/pretrained_models/` | Prior is an 18.8 GB tar; extracted, then deleted |
+| LHM | ModelScope `Damo_XR_Lab/LHM-1B` (6.9 GB, about 30 min) + LHM prior tar (Aliyun) → `src/LHM/pretrained_models/` | The model is linked at `pretrained_models/Damo_XR_Lab/LHM-1B`, the first place LHM looks; see Gotchas. The prior is an 18.8 GB tar, extracted then deleted |
 | SMPL / SMPL-X | For now `/workspace/models/smplx` and `/workspace/models/smpl` are symlinks to the copies bundled in LHM's prior (`src/LHM/pretrained_models/human_model_files/`) | Linked into GVHMR `inputs/checkpoints/body_models/`. The SMPL licence expects each user to register at smpl-x.is.tue.mpg.de / smpl.is.tue.mpg.de (Adam, S-02) |
 
 
@@ -115,6 +115,8 @@ All via `download_weights.sh`. Hugging Face models land in `HF_HOME=/workspace/h
 ## Gotchas
 
 - **`lhm`'s CUDA extensions** (`diff-gaussian-rasterization`, `simple-knn`) compile with the image's `/usr/local/cuda` nvcc 12.9, not the conda 12.1 toolkit, because `build()` doesn't put the env's `bin` on PATH. They import fine under torch 2.3.0+cu121, but a full S7 run on the new box hasn't been tested.
+- **LHM-1B weights:** LHM resolves `model_name=LHM-1B` to the ModelScope copy first, at `pretrained_models/Damo_XR_Lab/LHM-1B/step_*`, and then to the HF cache. The HF repo `3DAIGC/LHM-1B` downloads, but building from it fails with `HfModel.__init__() missing 1 required positional argument: 'config'`. Once it's in the HF cache, it is found ahead of a ModelScope download in any other place. So `download_weights.sh` fetches ModelScope's copy and links it where LHM looks first. Without that, S7's first run spends about 30 min downloading it (the volume takes LHM's small chunked writes at 2–5 MB/s, against about 130 MB/s from the network).
+- **Container RAM is 50 GB** (`/sys/fs/cgroup/memory.max`), even though `free` shows the host's 503 GB. A whole 60 s clip in one SAM 3 session went past it and S2 was OOM-killed (`oom_kill` in `/sys/fs/cgroup/memory.events`), which is why S2 runs in 900-frame chunks. Run **one pipeline at a time**: two runs share the GPU (both slow down) and the 50 GB.
 - **Links into the HF cache:** link to the resolved blob (`readlink -f`). GeeseFS reads a link to a snapshot entry, itself a link, as an empty file (S8 failed with `EOFError` loading VDA).
 - **The global volume is GeeseFS:** no exec bit and no `chmod`/`chown`/utimes. `shutil.copy` (it chmods), installers and git clones fail on it, so they run on the container disk. HF downloads work but print harmless "Could not set the permissions" warnings.
 - **`chumpy`** (used by GVHMR and LHM) only builds with `pip install --no-build-isolation chumpy==0.70`, because its setup.py imports pip.
