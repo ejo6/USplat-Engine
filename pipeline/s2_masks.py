@@ -29,10 +29,14 @@ STAGE = "S2"
 KEEP_FRAMES = 32  # tracker look-back kept in the session (>= num_maskmem and max object pointers)
 # Frames per SAM 3 session. The session holds every preprocessed frame in RAM: 1800 frames (60 s) went past the
 # A40 pod's 50 GB container limit and was OOM-killed; 1111 frames fit. Ids are per chunk (offset by 1000 * chunk);
-# a track ending on a chunk's last frame is joined to the next chunk's track that starts on the next frame with an
-# overlapping box (JOIN_IOU), so a person crossing the boundary stays one track.
+# link_tracks joins a person crossing the boundary back into one track.
 CHUNK_FRAMES = 900
-JOIN_IOU = 0.5
+# SAM 3 gives one person several ids: it loses them and picks them up again (IMG_6723: off the right edge at frame
+# 862, back in at 910), or flips between two ids (o4/o5, on screen together only in 22 handoff frames). Each id
+# became a person, doubling avatars. link_tracks joins them (never two tracks on screen together apart):
+MAX_GAP = 60  # frames: one track ends and another starts this soon after, at the same place or through the same edge
+SAME_IOU = 0.3  # median box IoU over shared frames above which two tracks on screen together are one person
+EDGE_PX = 4  # a box this close to the image border touches that edge
 MODEL_ID = "facebook/sam3"
 
 
@@ -69,25 +73,70 @@ def iou(a, b):
     return inter / union if union > 0 else 0.0
 
 
-def join_chunks(tracks, boundaries):
-    """Merge, in place, each track that starts on a chunk boundary frame into the track ending on the frame before
-    with the best box IoU (at least JOIN_IOU), one-to-one and same prompt. Returns [(kept id, merged id), ...]."""
-    joined = []
-    for b in boundaries:
-        enders = [g for g, t in tracks.items() if t["frames"][-1] == b - 1]
-        starters = [g for g, t in tracks.items() if t["frames"][0] == b]
-        pairs = sorted(((iou(tracks[e]["boxes"][-1][1:], tracks[s]["boxes"][0][1:]), e, s) for e in enders
-                        for s in starters if tracks[e]["prompt"] == tracks[s]["prompt"]), reverse=True)
-        used = set()
-        for score, e, s in pairs:
-            if score < JOIN_IOU or e in used or s in used:
+def edges(box, width, height):
+    """The image edges an [x0, y0, x1, y1] box touches."""
+    x0, y0, x1, y1 = box
+    return {e for e, hit in (("left", x0 <= EDGE_PX), ("right", x1 >= width - EDGE_PX), ("top", y0 <= EDGE_PX),
+                             ("bottom", y1 >= height - EDGE_PX)) if hit}
+
+
+def link_tracks(tracks, width, height):
+    """Join, in place, tracks of one prompt that are one person: on screen together with overlapping boxes (median
+    IoU >= SAME_IOU), or one ending and the other starting within MAX_GAP frames near the same spot (centre shift up
+    to a box height) or through the same image edge. Groups never join if two of their tracks are on screen together
+    apart. The longest track of a group keeps its id (and its box on shared frames). Returns {kept: [merged ids]}."""
+    boxes = {g: {b[0]: b[1:] for b in t["boxes"]} for g, t in tracks.items()}
+
+    def overlap(a, b):
+        shared = boxes[a].keys() & boxes[b].keys()
+        return float(np.median([iou(boxes[a][f], boxes[b][f]) for f in shared])) if shared else None
+
+    candidates = []  # (shared frames first, then shorter gaps first, a, b)
+    ids = sorted(tracks)
+    for i, a in enumerate(ids):
+        for b in ids[i + 1:]:
+            if tracks[a]["prompt"] != tracks[b]["prompt"]:
                 continue
-            used |= {e, s}
-            for key in ("frames", "boxes", "scores"):
-                tracks[e][key] += tracks[s][key]
-            del tracks[s]
-            joined.append((e, s))
-    return joined
+            o = overlap(a, b)
+            if o is not None:
+                if o >= SAME_IOU:
+                    candidates.append((0, a, b))
+                continue
+            for x, y in ((a, b), (b, a)):
+                for _, end in to_ranges(sorted(boxes[x])):
+                    for start, _ in to_ranges(sorted(boxes[y])):
+                        if 0 < start - end <= MAX_GAP:
+                            p, q = boxes[x][end], boxes[y][start]
+                            near = np.hypot((p[0] + p[2] - q[0] - q[2]) / 2, (p[1] + p[3] - q[1] - q[3]) / 2) <= max(
+                                p[3] - p[1], q[3] - q[1])
+                            if near or edges(p, width, height) & edges(q, width, height):
+                                candidates.append((start - end, a, b))
+
+    group = {g: [g] for g in ids}
+    root = {g: g for g in ids}
+    for _, a, b in sorted(candidates):
+        ra, rb = root[a], root[b]
+        if ra == rb or any((o := overlap(x, y)) is not None and o < SAME_IOU for x in group[ra] for y in group[rb]):
+            continue
+        for g in group[rb]:
+            root[g] = ra
+        group[ra] += group.pop(rb)
+
+    merged = {}
+    for members in group.values():
+        if len(members) == 1:
+            continue
+        keep = max(members, key=lambda g: len(tracks[g]["frames"]))
+        rows = {f: (box, sc) for f, box, sc in zip(tracks[keep]["frames"], tracks[keep]["boxes"], tracks[keep]["scores"])}
+        for g in members:
+            if g != keep:
+                for f, box, sc in zip(tracks[g]["frames"], tracks[g]["boxes"], tracks[g]["scores"]):
+                    rows.setdefault(f, (box, sc))
+                del tracks[g]
+        frames = sorted(rows)
+        tracks[keep].update(frames=frames, boxes=[rows[f][0] for f in frames], scores=[rows[f][1] for f in frames])
+        merged[keep] = [g for g in members if g != keep]
+    return merged
 
 
 def dilate(mask, px):
@@ -179,10 +228,13 @@ def main():
         if device == "cuda":
             torch.cuda.empty_cache()
 
-    for keep, merged in join_chunks(tracks, range(CHUNK_FRAMES, n, CHUNK_FRAMES)):
-        for png in (out / "masks" / f"o{merged}").iterdir():
-            png.replace(out / "masks" / f"o{keep}" / png.name)
-        (out / "masks" / f"o{merged}").rmdir()
+    for keep, others in link_tracks(tracks, width, height).items():
+        for g in others:  # masks of frames the kept track lacks move over; shared frames keep the kept track's
+            for png in (out / "masks" / f"o{g}").iterdir():
+                if not (out / "masks" / f"o{keep}" / png.name).exists():
+                    png.replace(out / "masks" / f"o{keep}" / png.name)
+            shutil.rmtree(out / "masks" / f"o{g}")
+        print(f"S2: o{keep} <- " + ", ".join(f"o{g}" for g in others), file=sys.stderr)
 
     instances = []
     for oid, t in sorted(tracks.items()):
