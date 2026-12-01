@@ -34,6 +34,8 @@ actually on *your* machine: every `worlds/<folder>/v<N>/manifest.json` (newest `
 the build. Each card links to `/w/<folder>`, which the viewer resolves to the newest `worlds/<folder>/v<N>/` (`/w/<folder>?v=2` pins a version). Any folder name
 works, including `IMG_*` uploads and renamed copies such as `IMG_6719000`.
 
+- **Order:** the `ORDER` list at the top of `web/src/carousel.ts`, by folder name. Folders not in it follow,
+  alphabetically; listed names with no folder are skipped.
 - **Cover:** for an 11-character YouTube id, YouTube's 1280×720 `maxresdefault.jpg`; otherwise (or when YouTube has
   no maxres cover) a frame at 0.5 s of the world's own `video.mp4`. No `thumb.jpg` is needed.
 - **No title or credit on the cards:** we don't reliably know each video's name, so a card is just its cover and

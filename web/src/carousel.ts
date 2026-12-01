@@ -7,6 +7,14 @@ export interface World {
   video: string;
 }
 
+// Carousel order, by worlds/ folder name. Worlds on disk but not listed here follow, alphabetically;
+// listed ids with no folder on this machine are skipped.
+const ORDER = [
+  '2PBXchYQdao', '9lY7iZl1KbI', 'Beach', 'CEl6P5wo6ro', 'CThxyXWWqA0', 'IMG_6713', 'IMG_6714',
+  'IMG_6716', 'IMG_6719', 'IMG_6722', 'IMG_6723', 'Mountain', 'evADsZV13gc', 'h357f076SRw',
+];
+const rank = (id: string) => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length);
+
 const ROTATE_MS = 6000;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -17,6 +25,7 @@ export function loadWorlds(): Promise<World[]> {
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error('World index unavailable'))))
     .then((disk: (World & { version: number })[]) => (Array.isArray(disk) ? disk : [])
       .filter((w) => /^[\w-]+$/.test(w?.id))
+      .sort((a, b) => rank(a.id) - rank(b.id))
       .map((w) => ({ id: w.id, video: `/worlds/${w.id}/v${w.version}/${w.video}` })));
   return worlds;
 }
