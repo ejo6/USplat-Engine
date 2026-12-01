@@ -94,8 +94,10 @@ def main():
     work = args.work.resolve()
 
     people = sorted((work / "S6" / "people").glob("p*/person.json"))
-    if not people:
-        sys.exit("need S6/people/p*/person.json (A-04)")
+    if not people:  # S6b kept nobody (Mountain: both tracks solved under 1.2 m): package the world without people
+        print("S7: no people to build", file=sys.stderr)
+        progress(100)
+        return
     out = work / "S7" / "people"
     if all((out / p.parent.name / "skin.bin").exists() for p in people) and not args.force:
         progress(100)
