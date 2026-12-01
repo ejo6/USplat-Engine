@@ -135,8 +135,12 @@ def main():
     shutil.rmtree(out, ignore_errors=True)  # a re-run may keep fewer people
     bodies = sorted((args.work / "S6" / "body").glob("*.npz"))
     cams_path = args.work / "S3" / "cameras.json"
-    if not bodies or not cams_path.exists():
-        sys.exit("need S6/body/*.npz (A-03) and S3/cameras.json (E-03)")
+    if not bodies:  # S6a found nobody: S9a packages the world without people
+        print("S6b: no bodies in S6/body", file=sys.stderr)
+        progress(100)
+        return
+    if not cams_path.exists():
+        sys.exit("need S3/cameras.json (E-03)")
     cams = json.loads(cams_path.read_text())
     n_frames = len(cams["frames"])
     tracks = {i["id"]: i for i in json.loads((args.work / "S2" / "tracks.json").read_text())["instances"]}

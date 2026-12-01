@@ -59,8 +59,11 @@ def main():
     out = work / "S6" / "body"
     tracks = json.loads((work / "S2" / "tracks.json").read_text())
     people = [i for i in tracks["instances"] if i["label"] == "person"]
-    if not people:
-        sys.exit("no people in S2/tracks.json")
+    if not people:  # nobody to track: S9a packages the world without people
+        shutil.rmtree(out, ignore_errors=True)
+        print("S6a: no people in S2/tracks.json", file=sys.stderr)
+        progress(100)
+        return
     if out.exists() and not args.force and all((out / f"{p['id']}.npz").exists() for p in people):
         progress(100)
         return
