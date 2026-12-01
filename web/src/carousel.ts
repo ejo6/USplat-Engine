@@ -10,8 +10,9 @@ export interface World {
 // Carousel order, by worlds/ folder name. Worlds on disk but not listed here follow, alphabetically;
 // listed ids with no folder on this machine are skipped.
 const ORDER = [
-  '2PBXchYQdao', '9lY7iZl1KbI', 'Beach', 'CEl6P5wo6ro', 'CThxyXWWqA0', 'IMG_6713', 'IMG_6714',
-  'IMG_6716', 'IMG_6719', 'IMG_6722', 'IMG_6723', 'Mountain', 'evADsZV13gc', 'h357f076SRw',
+  '2PBXchYQdao', 'h357f076SRw', 'IMG_6716', 'IMG_6719', 
+  '9lY7iZl1KbI', 'Beach', 'CEl6P5wo6ro', 'IMG_6722', 
+  'IMG_6723', 'CThxyXWWqA0', 'Mountain', 'evADsZV13gc'
 ];
 const rank = (id: string) => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length);
 
