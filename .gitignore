@@ -9,6 +9,12 @@
 /work/
 /worlds/*
 !/worlds/9lY7iZl1KbI/
+!/worlds/IMG_6719/
+/worlds/IMG_6719/*
+!/worlds/IMG_6719/v2/
+!/worlds/IMG_6716/
+/worlds/IMG_6716/*
+!/worlds/IMG_6716/v4/
 /worlds/**/*.ply
 /worlds/**/world.spz
 !/worlds/**/people/*/avatar.ply

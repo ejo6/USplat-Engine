@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "pipelineVersion": "1",
+  "youtubeId": "IMG_6719",
+  "title": "IMG_6719",
+  "credit": {
+    "creator": "",
+    "license": "",
+    "url": ""
+  },
+  "sceneCard": "",
+  "video": {
+    "url": "video.mp4",
+    "fps": 30,
+    "width": 1280,
+    "height": 720,
+    "duration": 58.56666666666667,
+    "sourceStart": 0.0,
+    "thumbs": {
+      "sprite": "thumbs.jpg",
+      "index": "thumbs.json"
+    }
+  },
+  "shots": [
+    {
+      "id": "s0",
+      "start": 0,
+      "end": 58.56666666666667,
+      "frameCount": 1757,
+      "world": {
+        "rad": "s0/world.rad",
+        "spz": "s0/world.spz",
+        "splatCount": 1370479
+      },
+      "cameras": "s0/cameras.json",
+      "people": [
+        {
+          "id": "p0",
+          "label": "person",
+          "person": "s0/people/p0/person.json"
+        },
+        {
+          "id": "p1",
+          "label": "person",
+          "person": "s0/people/p1/person.json"
+        },
+        {
+          "id": "p2",
+          "label": "person",
+          "person": "s0/people/p2/person.json"
+        },
+        {
+          "id": "p3",
+          "label": "person",
+          "person": "s0/people/p3/person.json"
+        },
+        {
+          "id": "p4",
+          "label": "person",
+          "person": "s0/people/p4/person.json"
+        },
+        {
+          "id": "p5",
+          "label": "person",
+          "person": "s0/people/p5/person.json"
+        },
+        {
+          "id": "p6",
+          "label": "person",
+          "person": "s0/people/p6/person.json"
+        },
+        {
+          "id": "p7",
+          "label": "person",
+          "person": "s0/people/p7/person.json"
+        }
+      ],
+      "bounds": {
+        "walk": "s0/walk.json",
+        "colliders": "s0/colliders.glb"
+      },
+      "peopleLayer": {
+        "video": "s0/holo.mp4",
+        "meta": "s0/holo.json"
+      }
+    }
+  ],
+  "unreconstructed": [],
+  "qa": {
+    "verdict": "unchecked",
+    "notes": "",
+    "fogRadius": 4.0
+  },
+  "createdAt": "2026-11-30T05:19:54Z"
+}

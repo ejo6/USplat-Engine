@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "pipelineVersion": "1",
+  "youtubeId": "IMG_6716",
+  "title": "IMG_6716",
+  "credit": {
+    "creator": "",
+    "license": "",
+    "url": ""
+  },
+  "sceneCard": "",
+  "video": {
+    "url": "video.mp4",
+    "fps": 30,
+    "width": 1280,
+    "height": 720,
+    "duration": 28.733333333333334,
+    "sourceStart": 0.0,
+    "thumbs": {
+      "sprite": "thumbs.jpg",
+      "index": "thumbs.json"
+    }
+  },
+  "shots": [
+    {
+      "id": "s0",
+      "start": 0,
+      "end": 28.733333333333334,
+      "frameCount": 862,
+      "world": {
+        "rad": "s0/world.rad",
+        "spz": "s0/world.spz",
+        "splatCount": 1419472
+      },
+      "cameras": "s0/cameras.json",
+      "people": [
+        {
+          "id": "p0",
+          "label": "person",
+          "person": "s0/people/p0/person.json"
+        },
+        {
+          "id": "p1",
+          "label": "person",
+          "person": "s0/people/p1/person.json"
+        },
+        {
+          "id": "p2",
+          "label": "person",
+          "person": "s0/people/p2/person.json"
+        }
+      ],
+      "bounds": {
+        "walk": "s0/walk.json",
+        "colliders": "s0/colliders.glb"
+      },
+      "peopleLayer": {
+        "video": "s0/holo.mp4",
+        "meta": "s0/holo.json"
+      }
+    }
+  ],
+  "unreconstructed": [],
+  "qa": {
+    "verdict": "unchecked",
+    "notes": "",
+    "fogRadius": 4.0
+  },
+  "createdAt": "2026-11-30T06:12:13Z"
+}
