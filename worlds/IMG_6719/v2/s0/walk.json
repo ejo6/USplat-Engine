@@ -1,0 +1,36 @@
+{
+ "eyeHeight": 1.42,
+ "startFrame": 0,
+ "fog": {
+  "color": [
+   0.73,
+   0.733,
+   0.736
+  ],
+  "radius": 4.0
+ },
+ "sdf": {
+  "url": "walk_sdf.bin",
+  "origin": [
+   -4.500188,
+   -9.063108
+  ],
+  "cellSize": 0.1,
+  "width": 171,
+  "height": 162
+ },
+ "coverage": {
+  "url": "coverage.bin",
+  "origin": [
+   -4.500188,
+   -3.23868,
+   -9.063108
+  ],
+  "cellSize": 0.15,
+  "dims": [
+   114,
+   64,
+   108
+  ]
+ }
+}
